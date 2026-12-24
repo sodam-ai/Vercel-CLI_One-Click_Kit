@@ -140,7 +140,7 @@ If **neither** Edge nor Chrome is present, a black-window menu opens instead of 
 
 > Double-clicking inside the ZIP **without extracting** does not work.
 >
-> **About the Releases page:** the published release `v2.0.0` (2026-06-19) does not have the dashboard window yet. For the features in this document, get the latest files from `main` with way A.
+> **You can also use the Releases page:** download **Source code (zip)** from the [latest release](https://github.com/sodam-ai/Vercel-CLI_One-Click_Kit/releases/latest). The dashboard window in this document is included from `v3.0.0`; older versions do not have it.
 
 ### Way B. Git (for developers)
 
@@ -638,13 +638,14 @@ Records such as the last folder live in `%LOCALAPPDATA%\Vercel-OneClick-Kit` and
 Based on the Git history and published releases. Click a title to open it.
 
 <details>
-<summary><b>2026-12-25 — dashboard window (latest main, not a Release yet)</b></summary>
+<summary><b>v3.0.0 — published 2026-12-25 (Korea time): dashboard window and safety checks</b></summary>
 
 - All four `bat` files open the dashboard window. The black menu stays available with `--classic`.
 - Typed confirmation words were removed. Only things that cannot be undone ask once, with a button.
 - Installation continues straight into sign-in.
 - A first upload links a project under a non-clashing name before uploading.
 - Risky folders are blocked, and secret files trigger one more question.
+- **Behavior change:** network folders (NAS, shared folders, network drives) cannot be uploaded. Copy them to your PC first.
 - Viewing runtime logs was fixed.
 - If sign-out fails during removal you are told, and the sign-in data is erased directly when you chose that.
 - The dashboard backs up the existing `.env.local` before downloading environment variables.
