@@ -1,5 +1,10 @@
 @echo off
 chcp 949 >nul
+REM 기본은 대시보드 창, 검은 창 메뉴는 --classic / Dashboard by default
+if /i "%~1"=="--classic" goto CLASSIC
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\open_dashboard.ps1" -Tab manage
+if not errorlevel 1 exit /b 0
+:CLASSIC
 setlocal EnableDelayedExpansion
 title Vercel CLI - 메뉴 (Menu)
 
@@ -35,7 +40,7 @@ echo.
 echo ============================================================
 echo   Vercel CLI - 쉬운 메뉴 (Easy Menu)
 echo   버전(Version) : !VERCEL_VER!
-echo   폴더(Folder)  : %SCRIPT_DIR%
+echo   올릴 폴더는 작업할 때 물어봅니다 (Project folder is asked when needed)
 echo ------------------------------------------------------------
 echo   처음이면(First time):  3(로그인 Login)  -^>  1(미리보기 배포 Preview)
 echo   관리자 권한 필요 없음 / No admin needed
@@ -156,7 +161,7 @@ echo ============================================================
 echo    1.  변수 목록       List Env Variables
 echo    2.  변수 추가       Add Env Variable
 echo    3.  변수 삭제       Remove Env Variable
-echo    4.  변수 내려받기   Pull Env to .env
+echo    4.  변수 내려받기   Pull Env to .env.local
 echo.
 echo    0.  뒤로            Back
 echo ============================================================
@@ -268,7 +273,7 @@ echo   === 미리보기 배포 / Deploy (Preview) ===
 echo   임시 주소로 올립니다. 진짜 사이트는 그대로라 안전합니다.
 echo   (Sends your project to Vercel as a safe preview.)
 echo.
-call vercel
+call :CLASSIC_PS deploy-preview
 echo.
 pause
 goto :MAIN_MENU
@@ -280,17 +285,7 @@ echo   === 진짜 공개 배포 / Deploy (Production) ===
 echo   * 주의: 방문자가 바로 보는 진짜 사이트로 올립니다.
 echo   (Warning: this publishes to your LIVE site.)
 echo.
-set "CONFIRM_PROD="
-set /p "CONFIRM_PROD=   정말 공개하려면 YES 입력 (대소문자 무관) / Type YES to publish: "
-if /i not "!CONFIRM_PROD!"=="YES" goto :PROD_CANCEL
-call vercel --prod
-echo.
-pause
-goto :MAIN_MENU
-:PROD_CANCEL
-echo.
-echo   취소했습니다. (YES 라고 입력해야 진행) / Cancelled (type YES to proceed).
-echo.
+call :CLASSIC_PS deploy-prod
 pause
 goto :MAIN_MENU
 
@@ -361,7 +356,7 @@ echo   === 미리 실행 / Dev Server (Local) ===
 echo   내 컴퓨터에서 미리 실행합니다. 멈추려면 Ctrl+C.
 echo   (Runs your project locally. Press Ctrl+C to stop.)
 echo.
-call vercel dev
+call :CLASSIC_PS dev
 echo.
 pause
 goto :MAIN_MENU
@@ -372,7 +367,7 @@ echo.
 echo   === 다시 배포 / Redeploy ===
 echo   다시 빌드해서 배포합니다. (Builds and deploys again.)
 echo.
-call vercel redeploy
+call :CLASSIC_PS redeploy
 echo.
 pause
 goto :MAIN_MENU
@@ -383,7 +378,7 @@ echo.
 echo   === 폴더 연결 / Link Project ===
 echo   이 폴더를 Vercel 프로젝트에 연결합니다. (Link this folder.)
 echo.
-call vercel link
+call :CLASSIC_PS link
 echo.
 pause
 goto :MAIN_MENU
@@ -416,12 +411,7 @@ goto :MAIN_MENU
 cls
 echo.
 echo   === 기록 보기 / View Logs ===
-echo   배포 주소(URL)를 입력하세요. (Type the deploy URL.)
-echo.
-set "LOG_URL="
-set /p "LOG_URL=   배포 URL (그냥 Enter=취소) / Deploy URL (Enter to skip): "
-if "!LOG_URL!"=="" goto :MAIN_MENU
-call vercel logs !LOG_URL!
+call :CLASSIC_PS logs
 echo.
 pause
 goto :MAIN_MENU
@@ -432,7 +422,7 @@ echo.
 echo   === 브라우저 열기 / Open in Browser ===
 echo   이 프로젝트의 Vercel 페이지를 엽니다. (Opens dashboard.)
 echo.
-call vercel open
+call :CLASSIC_PS open
 echo.
 pause
 goto :MAIN_MENU
@@ -446,7 +436,7 @@ cls
 echo.
 echo   === 변수 목록 / List Environment Variables ===
 echo.
-call vercel env ls
+call :CLASSIC_PS env-ls
 echo.
 pause
 goto :MAIN_MENU
@@ -457,7 +447,7 @@ echo.
 echo   === 변수 추가 / Add Environment Variable ===
 echo   안내에 따라 새 변수를 추가하세요. (Follow the prompts.)
 echo.
-call vercel env add
+call :CLASSIC_PS env-add
 echo.
 pause
 goto :MAIN_MENU
@@ -468,7 +458,7 @@ echo.
 echo   === 변수 삭제 / Remove Environment Variable ===
 echo   안내에 따라 변수를 삭제하세요. (Follow the prompts.)
 echo.
-call vercel env rm
+call :CLASSIC_PS env-rm
 echo.
 pause
 goto :MAIN_MENU
@@ -476,10 +466,10 @@ goto :MAIN_MENU
 :F_ENV_PULL
 cls
 echo.
-echo   === 변수 내려받기 / Pull Env to .env File ===
-echo   환경변수를 .env 파일로 내려받습니다. (Downloads to .env.)
+echo   === 변수 내려받기 / Pull Env to .env.local File ===
+echo   환경변수를 .env.local 파일로 내려받습니다. (Downloads to .env.local.)
 echo.
-call vercel env pull
+call :CLASSIC_PS env-pull
 echo.
 pause
 goto :MAIN_MENU
@@ -504,11 +494,7 @@ echo.
 echo   === 도메인 추가 / Add Domain ===
 echo   추가할 도메인 이름을 입력하세요. (Type the domain name.)
 echo.
-set "NEW_DOMAIN="
-set /p "NEW_DOMAIN=   도메인 (그냥 Enter=취소) / Domain (Enter to skip): "
-if "!NEW_DOMAIN!"=="" goto :MAIN_MENU
-call vercel domains add !NEW_DOMAIN!
-echo.
+call :CLASSIC_PS domains-add
 pause
 goto :MAIN_MENU
 
@@ -547,13 +533,7 @@ echo   === 사용자 주소 / Alias (Custom URL) ===
 echo   배포에 맞춤 주소를 답니다. (Give a custom URL to a deploy.)
 echo   사용법(Usage): vercel alias [deploy-url] [custom-domain]
 echo.
-set "ALIAS_SRC="
-set /p "ALIAS_SRC=   배포 URL / Deploy URL: "
-if "!ALIAS_SRC!"=="" goto :MAIN_MENU
-set "ALIAS_DST="
-set /p "ALIAS_DST=   맞춤 주소 / Custom domain: "
-if "!ALIAS_DST!"=="" goto :MAIN_MENU
-call vercel alias !ALIAS_SRC! !ALIAS_DST!
+call :CLASSIC_PS alias
 echo.
 pause
 goto :MAIN_MENU
@@ -569,11 +549,7 @@ echo   === 공개로 승격 / Promote Deploy ===
 echo   미리보기 배포를 진짜 공개로 올립니다. 배포 URL 입력.
 echo   (Move a preview deploy to production. Type the URL.)
 echo.
-set "PROMO_URL="
-set /p "PROMO_URL=   배포 URL (그냥 Enter=취소) / Deploy URL (Enter to skip): "
-if "!PROMO_URL!"=="" goto :MAIN_MENU
-call vercel promote !PROMO_URL!
-echo.
+call :CLASSIC_PS promote
 pause
 goto :MAIN_MENU
 
@@ -584,11 +560,7 @@ echo   === 되돌리기 / Rollback Deploy ===
 echo   이전 배포로 되돌립니다. 되돌릴 배포 URL 입력.
 echo   (Go back to an older deployment. Type the URL.)
 echo.
-set "ROLL_URL="
-set /p "ROLL_URL=   배포 URL (그냥 Enter=취소) / Deploy URL (Enter to skip): "
-if "!ROLL_URL!"=="" goto :MAIN_MENU
-call vercel rollback !ROLL_URL!
-echo.
+call :CLASSIC_PS rollback
 pause
 goto :MAIN_MENU
 
@@ -612,7 +584,7 @@ echo.
 echo   === 설정 받기 / Pull Project Settings ===
 echo   프로젝트 설정/환경변수를 내려받습니다. (Downloads settings.)
 echo.
-call vercel pull
+call :CLASSIC_PS pull
 echo.
 pause
 goto :MAIN_MENU
@@ -623,7 +595,7 @@ echo.
 echo   === 새 프로젝트 / Init New Project ===
 echo   Vercel 템플릿으로 새 프로젝트를 시작합니다. (From template.)
 echo.
-call vercel init
+call :CLASSIC_PS init
 echo.
 pause
 goto :MAIN_MENU
@@ -657,6 +629,12 @@ echo   === 업데이트 / Update Vercel CLI ===
 echo   최신 버전으로 업데이트합니다 ... (Updating to newest ...)
 echo.
 call npm install -g vercel@latest
+if errorlevel 1 (
+    echo.
+    echo   [실패 Failed] 업데이트하지 못했어요. 위 메시지를 확인하세요. / Update failed.
+    pause
+    goto :MAIN_MENU
+)
 echo.
 set "VERCEL_VER="
 for /f "tokens=*" %%v in ('vercel --version 2^>nul') do set "VERCEL_VER=%%v"
@@ -703,3 +681,10 @@ echo.
 pause
 endlocal
 exit /b 1
+
+REM ================================================================
+REM   폴더 고르기 / 확인 / 실행은 lib\classic.ps1 이 담당 (folder + confirm + run)
+REM ================================================================
+:CLASSIC_PS
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\classic.ps1" %1
+exit /b

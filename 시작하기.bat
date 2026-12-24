@@ -1,5 +1,10 @@
 @echo off
 chcp 949 >nul
+REM 기본은 대시보드 창, 검은 창 메뉴는 --classic / Dashboard by default
+if /i "%~1"=="--classic" goto CLASSIC
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\open_dashboard.ps1" -Tab home
+if not errorlevel 1 exit /b 0
+:CLASSIC
 title Vercel CLI Kit - 시작하기 (Start Here)
 cd /d "%~dp0"
 

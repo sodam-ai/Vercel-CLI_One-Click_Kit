@@ -12,8 +12,11 @@ $LibDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root   = Split-Path -Parent $LibDir
 Set-Location $Root
 
+# 폴더 고르기/확인/실행 (RUN.bat 과 공용)
+. (Join-Path $LibDir 'classic.ps1')
+
 # 다운로드 차단(Mark of the Web) 자동 해제 - 받은 파일이 윈도우에 막히지 않게
-try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+try { @(Get-ChildItem -LiteralPath $Root -Filter '*.bat' -File) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'lib') -File) | Unblock-File -ErrorAction SilentlyContinue } catch {}
 
 function Has-Command([string]$name) {
     $c = Get-Command $name -ErrorAction SilentlyContinue
@@ -27,6 +30,13 @@ function Refresh-Path {
         $u = [Environment]::GetEnvironmentVariable('Path','User')
         $env:Path = (@($m,$u) | Where-Object { $_ }) -join ';'
     } catch {}
+}
+
+# 지금 Vercel 은 Node.js 22 이상이 필요합니다.
+function Test-NodeOk {
+    if (-not (Has-Command 'node')) { return $false }
+    $m = [regex]::Match([string](& node -v 2>$null), '^v(\d+)')
+    return ($m.Success -and [int]$m.Groups[1].Value -ge 22)
 }
 
 function Get-VercelVersion {
@@ -81,7 +91,7 @@ function Explain-Result {
             'login'          { Write-Host '   다음: 이제 [4] 인터넷에 올리기(배포) 또는 [3] 프로젝트 연결 을 할 수 있어요.' -ForegroundColor Gray }
             'whoami'         { Write-Host '   위에 보이는 이름/이메일이 지금 로그인된 계정이에요.' -ForegroundColor Gray }
             'link'           { Write-Host '   다음: 연결됐어요. 이제 [4] 배포 로 올리면 됩니다.' -ForegroundColor Gray }
-            'env-pull'       { Write-Host '   다음: 이 폴더에 .env 파일로 받아졌어요.' -ForegroundColor Gray }
+            'env-pull'       { Write-Host '   다음: 프로젝트 폴더에 .env.local 파일로 받아졌어요.' -ForegroundColor Gray }
             'list'           { Write-Host '   위 목록이 전부예요. (아무것도 없으면 아직 만든 게 없다는 뜻)' -ForegroundColor Gray }
             default          { Write-Host '   위 내용대로 처리됐어요.' -ForegroundColor Gray }
         }
@@ -172,54 +182,11 @@ function Show-Menu {
 #  (winget/MSI는 관리자 허용 창을 띄우므로 쓰지 않습니다.)
 # ---------------------------------------------------------------------
 function Install-NodePortable {
-    try {
-        Write-Host ''
-        Write-Host '  관리자 창 없이 설치합니다. 최신 LTS 버전을 확인하는 중...' -ForegroundColor Gray
-        $idx = Invoke-RestMethod -Uri 'https://nodejs.org/dist/index.json' -TimeoutSec 20
-        $lts = $idx | Where-Object { $_.lts } | Select-Object -First 1
-        if (-not $lts) { Write-Host '  버전 목록을 받지 못했어요.' -ForegroundColor Yellow; return $false }
-        $ver  = $lts.version
-        $arch = if ([Environment]::Is64BitOperatingSystem) { 'x64' } else { 'x86' }
-        $name = "node-$ver-win-$arch"
-        $url  = "https://nodejs.org/dist/$ver/$name.zip"
-        $zip  = Join-Path $env:TEMP "$name.zip"
-        $dest = Join-Path $env:LOCALAPPDATA 'Programs\node-portable'
-
-        Write-Host ("  Node.js {0} 내려받는 중... (약 30MB, 인터넷 속도에 따라 1~3분, 창 닫지 마세요)" -f $ver) -ForegroundColor Gray
-        $pp = $ProgressPreference; $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -Uri $url -OutFile $zip -TimeoutSec 600
-        $ProgressPreference = $pp
-
-        Write-Host '  압축을 푸는 중...' -ForegroundColor Gray
-        if (Test-Path $dest) { Remove-Item -LiteralPath $dest -Recurse -Force -ErrorAction SilentlyContinue }
-        New-Item -ItemType Directory -Path $dest -Force | Out-Null
-        Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
-        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-
-        $nodeExe = Get-ChildItem -LiteralPath $dest -Recurse -Filter 'node.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $nodeExe) { Write-Host '  압축은 풀렸는데 node.exe 를 못 찾았어요.' -ForegroundColor Yellow; return $false }
-        $nodeDir = Split-Path -Parent $nodeExe.FullName
-
-        # 사용자 PATH에만 영구 등록(관리자 불필요) + 이 창에도 즉시 반영
-        $userPath = [Environment]::GetEnvironmentVariable('Path','User')
-        if ($null -eq $userPath) { $userPath = '' }
-        if ($userPath -notlike "*$nodeDir*") {
-            $newPath = if ($userPath.Trim() -eq '') { $nodeDir } else { ($nodeDir.TrimEnd(';') + ';' + $userPath) }
-            [Environment]::SetEnvironmentVariable('Path', $newPath, 'User')
-        }
-        $env:Path = $nodeDir + ';' + $env:Path
-
-        if (Has-Command 'node') {
-            $nv = (& node -v 2>$null)
-            Write-Host ("  좋아요! Node.js {0} 설치 완료 (관리자 창 없이)." -f $nv) -ForegroundColor Green
-            return $true
-        }
-        Write-Host '  설치는 됐지만 이 창에서는 아직 인식이 안 돼요. 창을 닫고 다시 시작하면 됩니다.' -ForegroundColor Yellow
-        return $true
-    } catch {
-        Write-Host ('  자동 설치 중 문제가 생겼어요: ' + $_.Exception.Message) -ForegroundColor Yellow
-        return $false
-    }
+    Write-Host ''
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $LibDir 'install_node.ps1') | Out-Host
+    $ok = ($LASTEXITCODE -eq 0)
+    if ($ok) { Refresh-Path }
+    return $ok
 }
 
 # ---------------------------------------------------------------------
@@ -227,38 +194,35 @@ function Install-NodePortable {
 # ---------------------------------------------------------------------
 function Install-Node {
     Write-Host ''
-    Write-Host '  [필수 부품] Node.js 가 이 컴퓨터에 없습니다.' -ForegroundColor Yellow
+    Write-Host '  [필수 부품] Node.js 22 이상이 필요해요. (없거나 오래된 버전입니다)' -ForegroundColor Yellow
     Write-Host '  Vercel을 깔려면 Node.js가 먼저 있어야 해요.' -ForegroundColor Gray
     Write-Host ''
     Write-Host '   방법 1) 자동 설치 (관리자 창 없이, 휴대용) - 추천' -ForegroundColor Green
     Write-Host '   방법 2) 직접 받기 (nodejs.org 열기) - 항상 됨' -ForegroundColor White
     Write-Host ''
-    $ans = Read-Host '  방법 1로 자동 설치할까요?  (Y=자동(추천) / N=직접 받기)'
-    if ($null -eq $ans) { $ans = '' }
-
-    if ($ans.Trim() -match '^[Yy]') {
-        $ok = Install-NodePortable
-        if ($ok) {
-            Write-Host '  이어서 [1] 설치하기 를 한 번 더 누르면 Vercel이 깔립니다.' -ForegroundColor Cyan
-            Write-Host '  (혹시 인식이 안 되면 이 창을 닫고 시작하기.bat 을 다시 더블클릭하세요.)' -ForegroundColor Gray
-        } else {
-            Write-Host ''
-            Write-Host '  자동 설치가 안 돼서, 가장 확실한 직접 받기로 안내할게요.' -ForegroundColor Yellow
-            Start-Process 'https://nodejs.org/'
-            Write-Host '  초록색 LTS 버튼 -> 받은 파일 실행 -> 설치 -> 이 창 닫고 [시작하기.bat] 다시 시작.' -ForegroundColor Gray
-        }
+    Write-Host '  방법 1(자동 설치)로 바로 시작합니다. 안 되면 직접 받기를 열어 드려요.' -ForegroundColor Cyan
+    if (Install-NodePortable) {
+        Write-Host '  이어서 [1] 설치하기 를 한 번 더 누르면 Vercel이 깔립니다.' -ForegroundColor Cyan
+        Write-Host '  (혹시 인식이 안 되면 이 창을 닫고 시작하기.bat 을 다시 더블클릭하세요.)' -ForegroundColor Gray
     } else {
-        Start-Process 'https://nodejs.org/'
         Write-Host ''
-        Write-Host '  브라우저에서 초록색 LTS 버튼을 눌러 받은 뒤 설치하세요.' -ForegroundColor Gray
-        Write-Host '  설치 후 이 창을 닫고 [시작하기.bat]을 다시 더블클릭하세요.' -ForegroundColor Gray
+        Write-Host '  자동 설치가 안 돼서, 가장 확실한 직접 받기로 안내할게요.' -ForegroundColor Yellow
+        Start-Process 'https://nodejs.org/'
+        Write-Host '  초록색 LTS 버튼 -> 받은 파일 실행 -> 설치 -> 이 창 닫고 [시작하기.bat] 다시 시작.' -ForegroundColor Gray
     }
     Pause-Key
 }
 
+# 폴더를 묻고 실행한 뒤, 실행했을 때만 결과를 한국어로 풀어 줍니다.
+function Invoke-ClassicAndExplain([string]$action, [string]$context) {
+    Invoke-Classic $action
+    if ($global:ClassicRan) { Explain-Result -Code $LASTEXITCODE -Context $context }
+    Pause-Key
+}
+
 # ---------------------------------------------------------------------
-#  안전한 배포: 폴더가 웹사이트인지 먼저 확인 + 미리보기/진짜공개 분리 + YES 게이트
-#  (배포는 되돌리기 어려운 '공개'라, 엉뚱한 폴더 공개를 막는 것이 핵심)
+#  배포: 미리보기 / 진짜 공개 중 하나를 고르면 바로 올립니다
+#  (올리면 안 되는 폴더는 folder_rules.ps1 이 막습니다)
 # ---------------------------------------------------------------------
 function Invoke-Deploy {
     # 로그인 확인(소프트): 못 찾아도 막지는 않음 - 경로가 버전마다 달라 오탐 가능
@@ -266,105 +230,26 @@ function Invoke-Deploy {
         Write-Host ''
         Write-Host '  [확인] 로그인이 아직 확인되지 않았어요.' -ForegroundColor Yellow
         Write-Host '  먼저 [1] 로그인 을 하는 것을 권합니다. (안 했으면 배포 중 로그인 창이 뜰 수 있어요.)' -ForegroundColor Gray
-        $go = Read-Host '  그래도 계속할까요?  (Y=계속 / N=취소)'
-        if ($null -eq $go) { $go = '' }
-        if ($go.Trim() -notmatch '^[Yy]') { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
     }
 
-    # 1) 배포할 폴더 정하기 - 웹사이트 파일이 있는지 확인 (이 키트 폴더엔 보통 없음)
-    $target = $Root
-    $marks = @('index.html','vercel.json','package.json','next.config.js','next.config.mjs','dist','public','build','out')
-    $looksWeb = $false
-    foreach ($m in $marks) { if (Test-Path (Join-Path $target $m)) { $looksWeb = $true; break } }
-
-    if (-not $looksWeb) {
-        Write-Host ''
-        Write-Host '  [확인] 지금 폴더에는 웹사이트/프로젝트 파일이 안 보입니다.' -ForegroundColor Yellow
-        Write-Host ('         폴더: {0}' -f $target) -ForegroundColor DarkGray
-        Write-Host '  배포는 "내 프로젝트 파일이 있는 폴더"에서 해야 합니다.' -ForegroundColor Yellow
-        Write-Host ''
-        Write-Host '  프로젝트 폴더를 끌어다 놓거나 경로를 붙여넣고 Enter.' -ForegroundColor Gray
-        Write-Host '  (그냥 Enter 치면 취소합니다.)' -ForegroundColor Gray
-        $p = Read-Host '  프로젝트 폴더 경로'
-        if ($null -eq $p) { $p = '' }
-        $p = $p.Trim().Trim('"')
-        if ($p -eq '') { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
-        if (-not (Test-Path $p)) { Write-Host '  그 폴더를 찾을 수 없어요. 경로를 다시 확인해주세요.' -ForegroundColor Yellow; Pause-Key; return }
-        $target = $p
-    }
-
-    # 1-2) 폴더 한 번 더 확인 - 엉뚱한 폴더를 인터넷에 올리는 사고를 막습니다.
-    while ($true) {
-        $found = @()
-        foreach ($m in $marks) { if (Test-Path (Join-Path $target $m)) { $found += $m } }
-        Write-Host ''
-        Write-Host '  [배포할 폴더 확인]' -ForegroundColor Cyan
-        Write-Host ('   폴더 : {0}' -f $target) -ForegroundColor White
-        if ($found.Count -gt 0) { Write-Host ('   안에 있는 것 : {0}' -f ($found -join ', ')) -ForegroundColor DarkGray }
-        else                    { Write-Host '   안에 웹 프로젝트 파일이 잘 안 보여요. (그래도 올릴 순 있어요)' -ForegroundColor Yellow }
-        Write-Host ''
-        $ok = Read-Host '  이 폴더가 맞나요?  (Y=맞음, 계속 / N=다른 폴더 / Enter=취소)'
-        if ($null -eq $ok) { $ok = '' }
-        $ok = $ok.Trim()
-        if ($ok -eq '') { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
-        if ($ok -match '^[Yy]') { break }
-        if ($ok -match '^[Nn]') {
-            $p2 = Read-Host '  다른 폴더 경로를 붙여넣고 Enter (그냥 Enter=취소)'
-            if ($null -eq $p2) { $p2 = '' }
-            $p2 = $p2.Trim().Trim('"')
-            if ($p2 -eq '') { Write-Host '  배포를 취소했습니다.' -ForegroundColor Gray; Pause-Key; return }
-            if (-not (Test-Path $p2)) { Write-Host '  그 폴더를 찾을 수 없어요. 다시 확인해주세요.' -ForegroundColor Yellow; continue }
-            $target = $p2
-            continue
-        }
-    }
-
-    # 2) 미리보기 vs 진짜 공개 선택  (기본 커서는 항상 '안전한 미리보기'에)
+    # 미리보기 vs 진짜 공개 선택  (기본 커서는 항상 '안전한 미리보기'에)
     $dStatus = @(
         @{ Text = '' },
-        @{ Text = ('  배포할 폴더: {0}' -f $target); Color = 'DarkCyan' },
-        @{ Text = '  기본은 안전한 [1] 미리보기 예요. 진짜 공개는 YES 를 입력해야만 됩니다.'; Color = 'Gray' },
+        @{ Text = '  고른 뒤에 올릴 프로젝트 폴더를 묻습니다. (이 키트 폴더는 올릴 수 없어요)'; Color = 'Gray' },
+        @{ Text = '  처음 올리는 프로젝트는 미리보기여도 바로 공개돼요.'; Color = 'Gray' },
         @{ Text = '' }
     )
     $dItems = @(
-        @{ Key = '1'; Text = '미리보기 배포   (임시 주소, 진짜 사이트는 그대로 - 안전)'; Color = 'Green';    Mark = '   <- 추천' },
-        @{ Key = '2'; Text = '진짜 공개 배포  (production - 방문자가 바로 보게 됨)';      Color = 'Red';      Mark = '' },
+        @{ Key = '1'; Text = '미리보기 배포   (임시 주소, 진짜 사이트는 그대로)'; Color = 'Green'; Mark = '   <- 추천' },
+        @{ Key = '2'; Text = '진짜 공개 배포  (production - 방문자가 바로 보게 됨)'; Color = 'Red'; Mark = '' },
         @{ Key = '0'; Text = '취소'; Color = 'DarkGray'; Mark = '' }
     )
     $d = Show-Menu -Title 'Vercel - 인터넷에 올리기 (배포)' -StatusLines $dStatus -Items $dItems -RecKey '1'
     if ($null -eq $d) { $d = '' }
 
     switch ($d.Trim()) {
-        '1' {
-            Write-Host ''
-            Write-Host '  미리보기로 올립니다. 임시 주소(Preview URL)가 나오면 그 주소로 확인하세요.' -ForegroundColor Gray
-            Write-Host '  (처음이면 몇 가지 질문이 나옵니다 - 보통 Enter로 기본값 진행.)' -ForegroundColor Gray
-            Write-Host ''
-            Push-Location $target
-            & vercel
-            $rc = $LASTEXITCODE
-            Pop-Location
-            Explain-Result -Code $rc -Context 'deploy-preview'
-            Pause-Key
-        }
-        '2' {
-            Write-Host ''
-            Write-Host '  *** 주의: 진짜 공개 배포 (production) ***' -ForegroundColor Red
-            Write-Host '  지금 폴더의 내용이 인터넷에 공개되어 방문자가 바로 보게 됩니다.' -ForegroundColor Yellow
-            Write-Host ('  폴더: {0}' -f $target) -ForegroundColor DarkGray
-            Write-Host ''
-            $yes = Read-Host '  정말 공개하려면  YES  를 입력하세요 (대소문자 상관없음)'
-            if ($null -eq $yes) { $yes = '' }
-            if ($yes.Trim().ToUpper() -ne 'YES') { Write-Host '  취소했습니다. (YES 라고 정확히 입력해야 진행돼요 - 안전을 위해서예요)' -ForegroundColor Gray; Pause-Key; return }
-            Write-Host ''
-            Write-Host '  진짜 공개 배포를 진행합니다...' -ForegroundColor Yellow
-            Push-Location $target
-            & vercel --prod
-            $rc = $LASTEXITCODE
-            Pop-Location
-            Explain-Result -Code $rc -Context 'deploy-prod'
-            Pause-Key
-        }
+        '1' { Invoke-ClassicAndExplain 'deploy-preview' 'deploy-preview' }
+        '2' { Invoke-ClassicAndExplain 'deploy-prod' 'deploy-prod' }
         default { return }
     }
 }
@@ -375,7 +260,7 @@ function Invoke-Deploy {
 function Show-Diagnosis {
     while ($true) {
         Refresh-Path
-        $hasNode = Has-Command 'node'
+        $hasNode = Test-NodeOk
         $hasVc   = Has-Command 'vercel'
         $logged  = $false
         if ($hasVc) { $logged = Is-LoggedIn }
@@ -386,7 +271,7 @@ function Show-Diagnosis {
         $status += @{ Text = '' }
         $status += @{ Text = '  [내 상태 점검]' }
         if ($hasNode) { $status += @{ Text = '   - Node.js (필수 부품)   : 있음  [OK]'; Color = 'Green' } }
-        else          { $status += @{ Text = '   - Node.js (필수 부품)   : 없음  [설치 필요]'; Color = 'Yellow' } }
+        else          { $status += @{ Text = '   - Node.js 22 이상       : 없거나 오래됨  [설치 필요]'; Color = 'Yellow' } }
         if ($hasVc)   { $status += @{ Text = '   - Vercel CLI            : 있음  [OK]'; Color = 'Green' } }
         else          { $status += @{ Text = '   - Vercel CLI            : 없음  [설치 필요]'; Color = 'Yellow' } }
         if ($hasVc) {
@@ -424,7 +309,7 @@ function Show-Diagnosis {
             '1' {
                 Write-Host ''
                 Write-Host '  이 폴더의 파일들에 걸린 윈도우 차단을 풉니다...' -ForegroundColor Gray
-                try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+                try { @(Get-ChildItem -LiteralPath $Root -Filter '*.bat' -File) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'lib') -File) | Unblock-File -ErrorAction SilentlyContinue } catch {}
                 Write-Host '  완료했습니다.' -ForegroundColor Green
                 Pause-Key
             }
@@ -475,7 +360,7 @@ function Use-Advanced {
             @{ Key = '2'; Text = '배포 로그 보기         (문제 원인 찾기)';                Color = 'White';    Mark = '' },
             @{ Key = '3'; Text = '환경변수 목록          (등록된 비밀값 보기)';            Color = 'White';    Mark = '' },
             @{ Key = '4'; Text = '환경변수 추가          (API 키 등 등록)';                Color = 'White';    Mark = '' },
-            @{ Key = '5'; Text = '환경변수 .env로 받기   (내 컴퓨터로 내려받기)';          Color = 'White';    Mark = '' },
+            @{ Key = '5'; Text = '환경변수 .env.local 로 받기 (내 컴퓨터로 내려받기)';          Color = 'White';    Mark = '' },
             @{ Key = '6'; Text = '도메인 목록            (내 주소들 보기)';                Color = 'White';    Mark = '' },
             @{ Key = '7'; Text = '도메인 추가            (새 주소 연결)';                  Color = 'White';    Mark = '' },
             @{ Key = '8'; Text = '미리보기 -> 공개 승격  (preview를 production으로)';       Color = 'White';    Mark = '' },
@@ -490,38 +375,14 @@ function Use-Advanced {
 
         switch ($c.Trim().ToUpper()) {
             '1' { Write-Host ''; Write-Host '  ==== 배포 목록 ====' -ForegroundColor Cyan; Write-Host ''; & vercel ls; Explain-Result -Code $LASTEXITCODE -Context 'list'; Pause-Key }
-            '2' {
-                Write-Host ''
-                $u = Read-Host '  로그를 볼 배포 주소(URL)를 붙여넣고 Enter (그냥 Enter=취소)'
-                if ($null -eq $u) { $u = '' }
-                if ($u.Trim() -ne '') { & vercel logs $u.Trim(); Explain-Result -Code $LASTEXITCODE -Context 'list' }
-                Pause-Key
-            }
-            '3' { Write-Host ''; Write-Host '  ==== 환경변수 목록 ====' -ForegroundColor Cyan; Write-Host ''; & vercel env ls; Explain-Result -Code $LASTEXITCODE -Context 'list'; Pause-Key }
-            '4' { Write-Host ''; Write-Host '  안내(질문)에 따라 환경변수를 추가합니다.' -ForegroundColor Gray; Write-Host ''; & vercel env add; Explain-Result -Code $LASTEXITCODE -Context ''; Pause-Key }
-            '5' { Write-Host ''; Write-Host '  환경변수를 .env 파일로 내려받습니다.' -ForegroundColor Gray; Write-Host ''; & vercel env pull; Explain-Result -Code $LASTEXITCODE -Context 'env-pull'; Pause-Key }
+            '2' { Invoke-ClassicAndExplain 'logs' 'list' }
+            '3' { Invoke-ClassicAndExplain 'env-ls' 'list' }
+            '4' { Invoke-ClassicAndExplain 'env-add' '' }
+            '5' { Invoke-ClassicAndExplain 'env-pull' 'env-pull' }
             '6' { Write-Host ''; Write-Host '  ==== 도메인 목록 ====' -ForegroundColor Cyan; Write-Host ''; & vercel domains ls; Explain-Result -Code $LASTEXITCODE -Context 'list'; Pause-Key }
-            '7' {
-                Write-Host ''
-                $d = Read-Host '  추가할 도메인 이름을 입력 (그냥 Enter=취소)'
-                if ($null -eq $d) { $d = '' }
-                if ($d.Trim() -ne '') { & vercel domains add $d.Trim(); Explain-Result -Code $LASTEXITCODE -Context '' }
-                Pause-Key
-            }
-            '8' {
-                Write-Host ''
-                $u = Read-Host '  공개로 승격할 배포 주소(URL) 입력 (그냥 Enter=취소)'
-                if ($null -eq $u) { $u = '' }
-                if ($u.Trim() -ne '') { & vercel promote $u.Trim(); Explain-Result -Code $LASTEXITCODE -Context '' }
-                Pause-Key
-            }
-            '9' {
-                Write-Host ''
-                $u = Read-Host '  되돌릴(이전) 배포 주소(URL) 입력 (그냥 Enter=취소)'
-                if ($null -eq $u) { $u = '' }
-                if ($u.Trim() -ne '') { & vercel rollback $u.Trim(); Explain-Result -Code $LASTEXITCODE -Context '' }
-                Pause-Key
-            }
+            '7' { Invoke-ClassicAndExplain 'domains-add' '' }
+            '8' { Invoke-ClassicAndExplain 'promote' '' }
+            '9' { Invoke-ClassicAndExplain 'rollback' '' }
             'U' {
                 Write-Host ''
                 Write-Host '  ==== Vercel 최신으로 업데이트 ====' -ForegroundColor Cyan
@@ -532,7 +393,7 @@ function Use-Advanced {
                 Pause-Key
             }
             'T' {
-                Start-Process -FilePath (Join-Path $Root 'RUN.bat')
+                Start-Process -FilePath (Join-Path $Root 'RUN.bat') -ArgumentList '--classic'
                 Write-Host ''
                 Write-Host '  전체 메뉴 창을 열었습니다. 분류를 고른 뒤 세부 기능을 고르세요.' -ForegroundColor Gray
                 Write-Host '  (예: 환경변수 -> 삭제 / 도메인 -> 삭제·별칭·DNS / 고급 -> 새 프로젝트)' -ForegroundColor Gray
@@ -569,7 +430,7 @@ function Use-QuickActions {
         $items = @(
             @{ Key = '1'; Text = '로그인              (브라우저로 Vercel 계정 연결)'; Color = $cLogin;  Mark = $(if ($recSub -eq '1') { '   <- 지금 이것!' } else { '' }) },
             @{ Key = '2'; Text = '로그인 상태 확인     (내 계정 보기)'; Color = 'White'; Mark = '' },
-            @{ Key = '3'; Text = '프로젝트 연결        (이 폴더를 Vercel과 연결)'; Color = 'White'; Mark = '' },
+            @{ Key = '3'; Text = '프로젝트 연결        (내 프로젝트 폴더를 Vercel과 연결)'; Color = 'White'; Mark = '' },
             @{ Key = '4'; Text = '인터넷에 올리기 (배포) (폴더 확인 + 미리보기/공개 안내)'; Color = $cAct; Mark = $(if ($recSub -eq '4') { '   <- 추천' } else { '' }) },
             @{ Key = '5'; Text = '고급 기능             (도메인/환경변수/로그/승격 등)'; Color = 'White'; Mark = '' },
             @{ Key = '0'; Text = '뒤로'; Color = 'DarkGray'; Mark = '' }
@@ -596,15 +457,7 @@ function Use-QuickActions {
                 Explain-Result -Code $LASTEXITCODE -Context 'whoami'
                 Pause-Key
             }
-            '3' {
-                Write-Host ''
-                Write-Host '  ==== 프로젝트 연결 ====' -ForegroundColor Cyan
-                Write-Host '  이 폴더를 Vercel 프로젝트와 연결합니다. 질문이 나오면 보통 Enter로 진행.' -ForegroundColor Gray
-                Write-Host ''
-                & vercel link
-                Explain-Result -Code $LASTEXITCODE -Context 'link'
-                Pause-Key
-            }
+            '3' { Invoke-ClassicAndExplain 'link' 'link' }
             '4' {
                 Invoke-Deploy
             }
@@ -627,7 +480,7 @@ function Use-QuickActions {
 $running = $true
 while ($running) {
     Refresh-Path
-    $hasNode = Has-Command 'node'
+    $hasNode = Test-NodeOk
     $hasVc   = Has-Command 'vercel'
     $vcVer   = Get-VercelVersion
     $logged  = $false
@@ -638,7 +491,7 @@ while ($running) {
     $status += @{ Text = '' }
     $status += @{ Text = '  [지금 내 컴퓨터 상태]' }
     if ($hasNode) { $status += @{ Text = '   - Node.js (필수 부품)   : 있음  [OK]'; Color = 'Green' } }
-    else          { $status += @{ Text = '   - Node.js (필수 부품)   : 없음  [설치 필요]'; Color = 'Yellow' } }
+    else          { $status += @{ Text = '   - Node.js 22 이상       : 없거나 오래됨  [설치 필요]'; Color = 'Yellow' } }
     if ($hasVc)   { $status += @{ Text = ("   - Vercel CLI            : 있음 ({0})  [OK]" -f $vcVer); Color = 'Green' } }
     else          { $status += @{ Text = '   - Vercel CLI            : 없음  [설치 필요]'; Color = 'Yellow' } }
     if ($hasVc) {
@@ -684,7 +537,7 @@ while ($running) {
                 Write-Host '  설치 창을 엽니다. 검은 창이 영어로 떠도 놀라지 마세요 - 그대로 진행됩니다.' -ForegroundColor Gray
                 Write-Host '  이미 설치돼 있으면 묻지 않고 바로 끝나요. (업데이트는 RUN.bat [10] 도구 -> 2)' -ForegroundColor Gray
                 Write-Host '  관리자 허용 창은 뜨지 않습니다. (혹시 권한 오류가 나면 그때만 INSTALL.bat 우클릭 -> 관리자 권한으로 실행)' -ForegroundColor Gray
-                Start-Process -FilePath (Join-Path $Root 'INSTALL.bat')
+                Start-Process -FilePath (Join-Path $Root 'INSTALL.bat') -ArgumentList '--classic'
                 Write-Host ''
                 Write-Host '  설치가 끝나면 이 창으로 돌아와 아무 키나 누르세요. 상태를 다시 확인합니다.' -ForegroundColor Gray
                 Pause-Key
@@ -701,8 +554,8 @@ while ($running) {
         }
         '3' {
             Write-Host ''
-            Write-Host '  제거 창을 엽니다. 정말 지울지 한 번 더 물어봅니다(YES 입력).' -ForegroundColor Gray
-            Start-Process -FilePath (Join-Path $Root 'UNINSTALL.bat')
+            Write-Host '  제거 창을 엽니다. Y 키를 한 번 누르면 지웁니다.' -ForegroundColor Gray
+            Start-Process -FilePath (Join-Path $Root 'UNINSTALL.bat') -ArgumentList '--classic'
             Pause-Key
         }
         '4' {
