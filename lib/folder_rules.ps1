@@ -48,11 +48,16 @@ function Test-HasLink([string]$path) {
     return $false
 }
 
-# 네트워크를 거쳐 이 PC를 다시 가리키는 주소인지
-function Test-OwnShare([string]$path) {
-    if ($path -notmatch '^\\\\([^\\]+)\\') { return $false }
-    $server = $Matches[1]
-    return ($server -match '^(localhost|127(\.\d+){3})$' -or $server -ieq $env:COMPUTERNAME -or $server -like ($env:COMPUTERNAME + '.*'))
+# 네트워크 드라이브인지, subst 로 만든 가상 드라이브인지. 알 수 없으면 그렇다고 봅니다.
+function Test-NetworkDrive([string]$path) {
+    try { return ((New-Object IO.DriveInfo ($path.Substring(0, 3))).DriveType -eq [IO.DriveType]::Network) } catch { return $true }
+}
+
+function Test-SubstDrive([string]$path) {
+    try {
+        $drive = $path.Substring(0, 2)
+        return [bool]@(& "$env:SystemRoot\System32\subst.exe" | Where-Object { $_.StartsWith($drive, [StringComparison]::OrdinalIgnoreCase) }).Count
+    } catch { return $true }
 }
 
 # 다운로드 폴더는 「속성 → 위치」로 옮길 수 있어서 윈도우 설정에서 읽습니다.
@@ -116,10 +121,11 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
         $why = Get-BlockReason $q $kitRoots
         if ($why) { return @{ err = $why } }
     }
-    # 실제 위치를 모르는 지름길 폴더와, 네트워크로 이 PC를 가리키는 길은 검사할 수 없어 막습니다.
+    # 네트워크 폴더는 어느 PC의 어떤 폴더인지(내 PC의 문서 폴더일 수도) 확인할 수 없어 모두 막습니다.
     $real = Get-RealPath $p -Strict
-    if (-not $real) { if (Test-HasLink $p) { return @{ err = 'folder_link' } } }
-    elseif (Test-OwnShare $real) { return @{ err = 'folder_link' } }
+    if ((Test-NetworkDrive $p) -or ($real -and $real.StartsWith('\\'))) { return @{ err = 'folder_link' } }
+    # 실제 위치를 모르는 지름길 폴더·가상 드라이브도 검사할 수 없습니다.
+    if (-not $real -and ((Test-HasLink $p) -or (Test-SubstDrive $p))) { return @{ err = 'folder_link' } }
     return @{ err = ''; path = $p }
 }
 
