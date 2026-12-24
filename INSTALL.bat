@@ -1,12 +1,17 @@
 @echo off
 chcp 949 >nul
+REM 기본은 대시보드 창, 검은 창 메뉴는 --classic / Dashboard by default
+if /i "%~1"=="--classic" goto CLASSIC
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\open_dashboard.ps1" -Tab install
+if not errorlevel 1 exit /b 0
+:CLASSIC
 setlocal EnableDelayedExpansion
 title Vercel CLI - 설치 (Installer)
 
 REM ================================================================
 REM   Vercel CLI - 원클릭 설치 / One-Click Installer
 REM   GitHub : https://github.com/vercel/vercel
-REM   필요(Need): Node.js 18 이상 / 18 or newer
+REM   필요(Need): Node.js 22 이상 / 22 or newer
 REM   인코딩: CP949 (한글) + CRLF, chcp 949
 REM
 REM   ** 관리자 권한 필요 없음 / No admin needed **
@@ -42,7 +47,7 @@ if !ERRORLEVEL! NEQ 0 goto :ERR_NO_NET
 echo        인터넷 좋음 / Internet [OK]
 
 REM ================================================================
-REM   2/6  Node.js 확인 / Node.js check (>= 18)
+REM   2/6  Node.js 확인 / Node.js check (>= 22)
 REM ================================================================
 echo.
 echo [2/6] Node.js 찾는 중 / Looking for Node.js ...
@@ -56,7 +61,7 @@ for /f "tokens=*" %%v in ('node -e "process.stdout.write(process.version)" 2^>nu
 set "NODE_MAJOR="
 for /f "tokens=1 delims=." %%n in ("!NODE_VER:v=!") do set "NODE_MAJOR=%%n"
 
-if !NODE_MAJOR! LSS 18 goto :ERR_OLD_NODE
+if !NODE_MAJOR! LSS 22 goto :ERR_OLD_NODE
 
 echo        Node.js !NODE_VER! [OK]
 
@@ -158,7 +163,7 @@ echo ============================================================
 echo.
 echo   다음 / What to do next:
 echo     1. 시작하기.bat 더블클릭 (한국어 안내) / double-click 시작하기.bat
-echo     2. 또는 RUN.bat 실행 후 5(로그인) / or RUN.bat then 5 (Login)
+echo     2. 또는 RUN.bat 실행 후 3(로그인) / or RUN.bat then 3 (Login)
 echo     3. 그다음 1(미리보기 배포) / then 1 (Deploy Preview)
 echo.
 pause
@@ -196,7 +201,7 @@ exit /b 2
 :ERR_OLD_NODE
 echo.
 echo   [문제 Problem] Node.js !NODE_VER! 가 너무 오래됨 / too old!
-echo   18 이상이 필요합니다 / You need Node.js 18 or newer.
+echo   22 이상이 필요합니다 / You need Node.js 22 or newer.
 echo   https://nodejs.org 에서 최신 LTS 설치 / install latest LTS.
 echo.
 pause

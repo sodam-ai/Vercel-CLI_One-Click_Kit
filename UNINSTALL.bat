@@ -1,5 +1,10 @@
 @echo off
 chcp 949 >nul
+REM 기본은 대시보드 창, 검은 창 메뉴는 --classic / Dashboard by default
+if /i "%~1"=="--classic" goto CLASSIC
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0lib\open_dashboard.ps1" -Tab remove
+if not errorlevel 1 exit /b 0
+:CLASSIC
 setlocal EnableDelayedExpansion
 title Vercel CLI - 제거 (Uninstaller)
 
@@ -43,9 +48,8 @@ echo   [주의 Warning] 되돌릴 수 없습니다 / This cannot be undone!
 echo   (내가 만든 코드/파일은 안전합니다 / Your own files are safe.)
 echo.
 
-set "CONFIRM="
-set /p "CONFIRM=   제거하려면 YES 입력 (대소문자 무관) / Type YES to uninstall: "
-if /i "!CONFIRM!" NEQ "YES" goto :CANCELLED
+choice /c YN /n /m "   제거할까요? Y=제거 N=취소 / Uninstall? [Y/N]: "
+if errorlevel 2 goto :CANCELLED
 
 echo.
 

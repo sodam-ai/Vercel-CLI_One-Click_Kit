@@ -1,0 +1,715 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vercel 원클릭 키트</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230E1A38'/%3E%3Cpath d='M16 23V10M10 15l6-6 6 6' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#F2F4FA;--surf:#fff;--ink:#0E1A38;--ink2:#46527A;--ink3:#5F6A8C;--pri:#2B59FF;--pri-d:#1E45D6;--pri-t:#EAF0FF;--line:#E3E7F1;--line2:#D2D8E8;--ok:#0F7A55;--okbg:#E2F5EC;--warn:#8A5200;--warnbg:#FFF3D3;--warnln:#F0D9A0;--bad:#B42318;--badbg:#FEECEA;--badln:#F5C2BD;--font:'Segoe UI Variable Text','Segoe UI','Malgun Gothic',system-ui,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg)}
+body{font-family:var(--font);color:var(--ink);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+:focus-visible{outline:3px solid rgba(43,89,255,.45);outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:rgba(255,255,255,.94);border-bottom:1px solid var(--line)}
+.top{max-width:1040px;margin:0 auto;display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:10px 24px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700}
+.brand svg{width:30px;height:30px}
+nav{display:flex;gap:4px;flex:1;flex-wrap:wrap}
+nav button{border:0;background:none;padding:7px 14px;border-radius:999px;font-weight:600;color:var(--ink3)}
+nav button[aria-selected=true]{background:var(--ink);color:#fff}
+main{max-width:1040px;margin:0 auto;padding:24px 24px 80px;display:flex;flex-direction:column;gap:16px}
+.panel{display:flex;flex-direction:column;gap:16px}
+.band{border-radius:24px;padding:30px 32px;color:#fff;background:radial-gradient(800px 300px at 95% -20%,rgba(86,132,255,.55),transparent 65%),linear-gradient(160deg,#10204A,#0A1330);display:flex;align-items:center;gap:24px;flex-wrap:wrap}
+.band>div{flex:1;min-width:260px}
+.band .k{font-size:13px;font-weight:700;color:#C9D7FF}
+.band h1{margin:6px 0 4px;font-size:28px;line-height:1.3;letter-spacing:-.02em}
+.band p{margin:0;color:#D5DEFA}
+.band .btn{background:#fff;color:var(--ink);border-color:#fff;font-size:17px;padding:13px 26px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;padding:5px 13px;border-radius:999px;background:#fff;border:1px solid var(--line);font-size:14px;font-weight:600;color:var(--ink2)}
+.chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#AEB8D3}
+.chip.ok::before{background:#1BA672}
+.chip.warn{background:var(--warnbg);border-color:var(--warnln);color:var(--warn)}
+.chip.warn::before{background:#E39B14}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:18px;padding:22px 24px}
+.card h2{margin:0 0 4px;font-size:19px;letter-spacing:-.01em}
+.card p{margin:0 0 12px;color:var(--ink2);font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row+.row{margin-top:10px}
+.btn{border:1px solid var(--line2);background:#fff;border-radius:12px;padding:9px 16px;font-weight:600}
+.btn:hover:not(:disabled){filter:brightness(.97)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.danger{background:#fff;border-color:var(--badln);color:var(--bad)}
+.btn.big{padding:14px 22px;font-size:17px;flex:1;min-width:200px}
+input[type=text],input[type=password],select{border:1px solid var(--line2);border-radius:12px;padding:9px 12px;background:#fff;min-width:0;flex:1}
+input.mono{font-family:Consolas,'Malgun Gothic',monospace;font-size:14px}
+label.check{display:inline-flex;gap:8px;align-items:center;font-size:15px}
+.note{border-radius:12px;border:1px solid;padding:11px 15px;font-size:15px;margin-top:12px}
+.note.warn{background:var(--warnbg);border-color:var(--warnln);color:#4B2F00}
+.note.bad{background:var(--badbg);border-color:var(--badln);color:#6B1410}
+.note.ok{background:var(--okbg);border-color:#B7E3CF;color:#0A4F37}
+.note.info{background:#F3F6FF;border-color:#D3DEFF;color:#1D2F6B}
+#deployNote .note{margin:0 0 12px}
+.files{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.files span{background:var(--bg);border-radius:8px;padding:2px 9px;font-size:13px;color:var(--ink2)}
+.ov{position:fixed;inset:0;z-index:20;background:rgba(10,19,48,.55);display:flex;align-items:center;justify-content:center;padding:20px}
+.dlg{background:#fff;border-radius:20px;padding:24px 26px;width:min(720px,100%);max-height:90vh;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.dlg h2{margin:0;font-size:21px}
+.dlg p{margin:0;white-space:pre-line}
+pre{margin:0;background:#0E1A38;color:#E8EEFF;border-radius:12px;padding:14px 16px;font:13px/1.55 Consolas,'Malgun Gothic',monospace;white-space:pre-wrap;overflow:auto;min-height:120px;max-height:46vh}
+.pill{position:fixed;right:18px;bottom:18px;z-index:10}
+footer{font-size:13px;color:var(--ink3);text-align:center}
+@media (max-width:620px){.top,main{padding-left:14px;padding-right:14px}.band{padding:22px}.band h1{font-size:23px}.card{padding:18px}#folder{flex-basis:100%}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0E1A38"/><path d="M16 23V10M10 15l6-6 6 6" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Vercel 원클릭 키트</span>
+    </div>
+    <nav role="tablist">
+      <button role="tab" data-tab="home">시작</button>
+      <button role="tab" data-tab="install">설치</button>
+      <button role="tab" data-tab="manage">관리</button>
+      <button role="tab" data-tab="remove">제거</button>
+    </nav>
+    <div class="row">
+      <button class="btn" data-open="guide">설명서</button>
+      <button class="btn" data-open="url" data-url="https://vercel.com/dashboard">내 Vercel 페이지</button>
+      <button class="btn" id="refresh">새로고침</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div class="chips" id="chips"><span class="chip">상태를 확인하는 중…</span></div>
+  <div class="note bad" id="dead" hidden>키트와 연결이 끊겼어요. 이 창을 닫고 bat 파일을 다시 더블클릭해 주세요.</div>
+
+  <section class="panel" data-panel="home">
+    <div class="band">
+      <div>
+        <div class="k">지금 할 일</div>
+        <h1 id="nextTitle">확인하는 중…</h1>
+        <p id="nextText"></p>
+      </div>
+      <button class="btn" id="nextBtn" hidden></button>
+    </div>
+
+    <div class="card">
+      <h2>1. 올릴 폴더</h2>
+      <p>내 웹사이트 파일이 들어 있는 폴더를 고르세요. 이 폴더 안의 내용이 인터넷에 올라갑니다.</p>
+      <div class="row">
+        <input type="text" class="mono" id="folder" placeholder="예: C:\Users\이름\Documents\my-site" aria-label="올릴 폴더 경로" spellcheck="false">
+        <button class="btn pri" id="pick">폴더 고르기</button>
+        <button class="btn" id="openDir" data-open="dir">열어 보기</button>
+      </div>
+      <div id="folderNote"></div>
+      <div class="files" id="files"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. 인터넷에 올리기</h2>
+      <div id="deployNote"></div>
+      <div class="row" id="siteRow" hidden>
+        <label for="siteName">사이트 이름</label>
+        <input type="text" class="mono" id="siteName" maxlength="100" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="row">
+        <button class="btn pri big" id="btnPreview" data-run="deploy-preview">미리보기로 올리기</button>
+        <button class="btn danger big" id="btnProd" data-run="deploy-prod">진짜 공개로 올리기</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Vercel 계정</h2>
+      <p id="accountText">로그인 상태를 확인하는 중…</p>
+      <div class="row">
+        <button class="btn pri" id="btnLogin" data-run="login">로그인</button>
+        <button class="btn" data-run="whoami">내 계정 확인</button>
+        <button class="btn" data-run="logout">로그아웃</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="install" hidden>
+    <div class="card">
+      <h2>1단계. Node.js (필수 부품)</h2>
+      <p id="nodeText"></p>
+      <div class="row">
+        <button class="btn pri" id="btnNode" data-run="install-node">자동으로 설치 (관리자 창 없음)</button>
+        <button class="btn" data-open="url" data-url="https://nodejs.org/">직접 받으러 가기</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>2단계. Vercel 프로그램</h2>
+      <p id="vcText"></p>
+      <div class="row">
+        <button class="btn pri" id="btnInstall" data-run="install">설치하기</button>
+      </div>
+      <div class="note info">인터넷 속도에 따라 1~5분 걸려요. 끝날 때까지 창을 닫지 마세요.</div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="manage" hidden>
+    <div class="note info" id="manageFolder"></div>
+
+    <div class="card">
+      <h2>배포 관리</h2>
+      <p>「배포 목록」에서 주소를 누르면 아래 칸에 들어가요. 그다음 원하는 작업을 누르세요.</p>
+      <div class="row">
+        <button class="btn pri" data-run="ls">배포 목록</button>
+      </div>
+      <div class="row"><input type="text" class="mono" id="url" placeholder="배포 주소 (예: my-site-abc123.vercel.app)" aria-label="배포 주소" spellcheck="false"></div>
+      <div class="row">
+        <button class="btn" data-run="inspect">상세 정보</button>
+        <button class="btn" data-run="build-log">빌드 기록</button>
+        <button class="btn" data-run="logs">실행 기록(로그)</button>
+        <button class="btn" data-run="redeploy">다시 올리기</button>
+        <button class="btn" data-run="promote">공개로 승격</button>
+        <button class="btn" data-run="rollback">이 버전으로 되돌리기</button>
+        <button class="btn danger" data-run="remove">삭제</button>
+      </div>
+      <div class="row">
+        <input type="text" class="mono" id="aliasDomain" placeholder="붙일 주소 (예: www.example.com)" aria-label="붙일 주소" spellcheck="false">
+        <button class="btn" data-run="alias">위 배포에 이 주소 붙이기</button>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h2>환경변수 (비밀값)</h2>
+        <p>API 키처럼 코드에 적으면 안 되는 값을 등록해요. 폴더가 프로젝트에 연결돼 있어야 해요.</p>
+        <div class="row">
+          <button class="btn" data-run="env-ls">목록</button>
+          <button class="btn" data-run="env-pull">내 PC로 받기 (.env.local)</button>
+        </div>
+        <div class="row">
+          <input type="text" class="mono" id="envName" placeholder="이름 (예: API_KEY)" aria-label="환경변수 이름" spellcheck="false">
+          <select id="envTarget" aria-label="적용 환경">
+            <option value="production">공개용(production)</option>
+            <option value="preview">미리보기용(preview)</option>
+            <option value="development">내 PC용(development)</option>
+          </select>
+        </div>
+        <div class="row">
+          <input type="password" class="mono" id="envValue" placeholder="값 (화면과 기록에 남지 않아요)" aria-label="환경변수 값" autocomplete="off">
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="envForce">이미 있으면 덮어쓰기</label>
+          <button class="btn pri" data-run="env-add">추가</button>
+          <button class="btn danger" data-run="env-rm">삭제</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>도메인 (내 주소)</h2>
+        <p>구입한 도메인을 연결하거나 확인해요.</p>
+        <div class="row">
+          <button class="btn" data-run="domains-ls">내 도메인 목록</button>
+        </div>
+        <div class="row">
+          <input type="text" class="mono" id="domain" placeholder="도메인 (예: example.com)" aria-label="도메인" spellcheck="false">
+        </div>
+        <div class="row">
+          <button class="btn pri" data-run="domains-add">이 폴더 프로젝트에 추가</button>
+          <button class="btn" data-run="dns-ls">DNS 기록 보기</button>
+          <button class="btn danger" data-run="domains-rm">삭제</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>프로젝트 (고른 폴더)</h2>
+        <p>아래 작업은 「시작」 화면에서 고른 폴더에 적용돼요.</p>
+        <div class="row">
+          <button class="btn" data-run="link">프로젝트 연결</button>
+          <button class="btn" data-run="pull">설정 받아오기</button>
+        </div>
+        <div class="row">
+          <button class="btn" data-open="terminal" data-what="dev">내 PC에서 미리 실행 (새 창)</button>
+          <button class="btn" data-open="terminal" data-what="init">새 프로젝트 만들기 (새 창)</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>계정과 팀</h2>
+        <p>여러 팀을 쓰는 경우에만 필요해요.</p>
+        <div class="row">
+          <button class="btn" data-run="whoami">내 계정 확인</button>
+          <button class="btn" data-run="teams">팀 목록</button>
+        </div>
+        <div class="row">
+          <input type="text" class="mono" id="team" placeholder="팀 이름" aria-label="팀 이름" spellcheck="false">
+          <button class="btn" data-run="switch">이 팀으로 바꾸기</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" data-panel="remove" hidden>
+    <div class="card">
+      <h2>Vercel 프로그램 제거</h2>
+      <p>로그아웃한 뒤 Vercel 프로그램을 지웁니다. 내가 만든 코드와 파일, Node.js, 인터넷에 이미 올린 사이트는 그대로 남아요.</p>
+      <div class="row"><label class="check"><input type="checkbox" id="purge">로그인·설정 폴더(.vercel, 내 사용자 폴더)도 지우기</label></div>
+      <div class="row"><button class="btn danger" data-run="uninstall">제거하기</button></div>
+    </div>
+  </section>
+
+  <footer>이 키트는 Vercel, Inc. 와 제휴·보증 관계가 없는 독립 도우미입니다. 창을 닫으면 키트도 함께 종료돼요.</footer>
+</main>
+
+<button class="btn pri pill" id="pill" hidden>진행 중인 작업 보기</button>
+
+<div class="ov" id="confirmOv" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cTitle">
+    <h2 id="cTitle"></h2>
+    <p id="cText"></p>
+    <div class="row">
+      <button class="btn big" id="cNo">취소</button>
+      <button class="btn pri big" id="cYes">진행</button>
+    </div>
+  </div>
+</div>
+
+<div class="ov" id="jobOv" hidden>
+  <div class="dlg" role="dialog" aria-modal="true" aria-labelledby="jTitle">
+    <h2 id="jTitle"></h2>
+    <div id="jNote" class="note info"></div>
+    <div class="row" id="jLinks"></div>
+    <pre id="jLog"></pre>
+    <div class="row">
+      <button class="btn danger" id="jStop">중지</button>
+      <button class="btn pri" id="jClose">닫기</button>
+    </div>
+  </div>
+</div>
+
+<script nonce="__KIT_NONCE__">
+(function () {
+  'use strict';
+  var TOKEN = '__KIT_TOKEN__';
+  var START_TAB = '__KIT_TAB__';
+  var $ = function (id) { return document.getElementById(id); };
+  var state = null;
+  var job = null;      // { action, off, text, url }
+  var busy = false;
+  var chain = false;   // install -> sign in, one after the other
+  var namedFor = '';   // folder the site name field was filled for
+
+  // Shown before the very first upload of a folder.
+  var FIRST_DEPLOY_WARNING = '처음 올리는 프로젝트는 「미리보기」를 골라도 누구나 볼 수 있는 진짜 주소가 만들어져요. (Vercel의 규칙이에요)';
+
+  var TITLES = {
+    'install': 'Vercel 설치', 'install-node': 'Node.js 설치', 'uninstall': 'Vercel 제거', 'login': '로그인', 'logout': '로그아웃',
+    'whoami': '내 계정 확인', 'teams': '팀 목록', 'switch': '팀 바꾸기', 'link': '프로젝트 연결', 'pull': '설정 받아오기',
+    'deploy-preview': '미리보기로 올리기', 'deploy-prod': '진짜 공개로 올리기', 'redeploy': '다시 올리기', 'promote': '공개로 승격',
+    'rollback': '되돌리기', 'remove': '배포 삭제', 'ls': '배포 목록', 'inspect': '배포 상세 정보', 'build-log': '빌드 기록', 'logs': '실행 기록',
+    'env-ls': '환경변수 목록', 'env-add': '환경변수 추가', 'env-rm': '환경변수 삭제', 'env-pull': '환경변수 받기',
+    'domains-ls': '도메인 목록', 'domains-add': '도메인 추가', 'domains-rm': '도메인 삭제', 'dns-ls': 'DNS 기록', 'alias': '주소 붙이기'
+  };
+
+  var ERRORS = {
+    folder_required: '올릴 폴더를 먼저 골라 주세요.',
+    folder_bad: '폴더 주소 형식이 아니에요. 예: C:\\Users\\이름\\Documents\\my-site',
+    folder_isfile: '파일이 아니라 폴더를 골라 주세요.',
+    folder_missing: '그런 폴더가 없어요. 주소를 다시 확인해 주세요.',
+    folder_root: '드라이브 전체는 올릴 수 없어요. 웹사이트 폴더를 골라 주세요.',
+    folder_kit: '이 키트가 들어 있는 폴더는 올릴 수 없어요. 내 웹사이트 폴더를 따로 골라 주세요.',
+    folder_wide: '바탕화면·문서·다운로드처럼 파일이 잔뜩 모인 폴더는 통째로 공개될 수 있어 막았어요. 그 안의 웹사이트 폴더를 골라 주세요.',
+    folder_system: '윈도우나 프로그램 폴더는 올릴 수 없어요.',
+    folder_private: '로그인 정보나 비밀 파일이 들어 있는 곳이라 올릴 수 없어요.',
+    folder_repo: '위쪽 폴더가 Vercel 저장소로 연결돼 있어 위쪽 폴더까지 통째로 올라가요. 그 연결 밖의 폴더를 골라 주세요.',
+    not_linked: '고른 폴더가 아직 Vercel 프로젝트에 연결되지 않았어요. 「프로젝트 연결」을 하거나 한 번 올린 뒤 다시 해 주세요.',
+    not_installed: '아직 설치되지 않았어요. 「설치」 화면에서 먼저 설치해 주세요.',
+    url: '배포 주소를 정확히 붙여넣어 주세요. 예: my-site-abc123.vercel.app',
+    domain: '도메인을 정확히 입력해 주세요. 예: example.com',
+    name: '이름을 확인해 주세요. 영문·숫자·밑줄(_)만 쓸 수 있고 빈칸은 안 돼요.',
+    target: '적용 환경을 골라 주세요.',
+    value: '값을 입력해 주세요.',
+    busy: '다른 작업이 아직 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
+    confirm: '「확인」 버튼을 눌러야 진행돼요.',
+    sitename: '사이트 이름은 영문 소문자·숫자·- . _ 만 쓸 수 있어요. 예: my-shop',
+    old_vercel: 'Vercel이 오래돼서 삭제할 수 없어요. 「설치」 탭에서 업데이트해 주세요.',
+    already_linked: '이미 연결된 폴더예요. 그대로 올리면 돼요. 다른 사이트에 연결하려면 폴더 안의 .vercel 폴더를 지운 뒤 다시 눌러 주세요.',
+    backup: '기존 .env.local 파일을 백업하지 못해 받지 않았어요. 파일을 연 다른 프로그램을 닫고 다시 해 주세요.',
+    server: '키트 안에서 문제가 생겼어요. 창을 닫고 다시 실행해 주세요.'
+  };
+
+  function api(path, body) {
+    var opt = { headers: { 'X-Kit-Token': TOKEN } };
+    if (body !== undefined) { opt.method = 'POST'; opt.body = JSON.stringify(body); }
+    return fetch(path, opt).then(function (r) {
+      $('dead').hidden = true;
+      return r.json();
+    }, function (e) { $('dead').hidden = false; throw e; });
+  }
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined) { e.textContent = text; }
+    return e;
+  }
+
+  function note(box, kind, text) {
+    box.textContent = '';
+    if (text) { box.appendChild(el('div', 'note ' + kind, text)); }
+  }
+
+  function showTab(name) {
+    if (!document.querySelector('[data-panel="' + name + '"]')) { name = 'home'; }
+    document.querySelectorAll('[data-panel]').forEach(function (p) { p.hidden = p.dataset.panel !== name; });
+    document.querySelectorAll('[data-tab]').forEach(function (b) { b.setAttribute('aria-selected', String(b.dataset.tab === name)); });
+    window.scrollTo(0, 0);
+  }
+
+  // ---------------------------------------------------------- state
+  function refresh(folder) {
+    return api('/api/state', { folder: folder === undefined ? $('folder').value : folder }).then(function (s) {
+      state = s;
+      render();
+    });
+  }
+
+  function chip(text, ok) { $('chips').appendChild(el('span', 'chip ' + (ok ? 'ok' : 'warn'), text)); }
+
+  function render() {
+    var s = state, f = s.folder;
+    var chips = $('chips');
+    chips.textContent = '';
+    chip('Node.js ' + (s.node.found ? s.node.version : '없음'), s.node.ok);
+    chip('Vercel ' + (s.vercel.ok ? s.vercel.version + (s.vercel.old ? ' (업데이트 필요)' : '') : '없음'), s.vercel.ok && !s.vercel.old);
+    chip(s.loggedIn ? '로그인됨' : '로그인 안 됨', s.loggedIn);
+
+    if (document.activeElement !== $('folder')) { $('folder').value = f.ok ? f.path : (f.input || ''); }
+    var box = $('folderNote'), files = $('files');
+    files.textContent = '';
+    if (!f.ok) {
+      note(box, f.err === 'folder_required' ? 'info' : 'bad', ERRORS[f.err] || f.err);
+    } else {
+      if (f.linked) { note(box, 'ok', '연결된 Vercel 프로젝트' + (f.project ? ': ' + f.project : '')); }
+      else if (!f.looksWeb) { note(box, 'warn', '웹사이트 파일(index.html, package.json 등)이 안 보여요. 맞는 폴더인지 확인해 주세요.'); }
+      else { note(box, 'info', '아직 Vercel에 올린 적 없는 폴더예요.'); }
+      f.files.forEach(function (n) { files.appendChild(el('span', '', n)); });
+      if (f.more) { files.appendChild(el('span', '', '… 더 있음')); }
+    }
+
+    var ready = s.node.found && s.vercel.ok && !s.vercel.old && f.ok;
+    var first = f.ok && !f.published;
+    var unlinked = f.ok && !f.linked;
+    $('siteRow').hidden = !unlinked;
+    if (unlinked && namedFor !== f.path) { $('siteName').value = f.suggestedName; namedFor = f.path; }
+    $('btnPreview').disabled = !ready;
+    $('btnProd').disabled = !ready;
+    $('btnProd').hidden = unlinked;
+    $('openDir').disabled = !f.ok;
+    $('btnPreview').textContent = first ? '처음 올리기' : '미리보기로 올리기';
+    if (!s.vercel.ok) { note($('deployNote'), 'warn', ERRORS.not_installed); }
+    else if (unlinked) { note($('deployNote'), 'warn', FIRST_DEPLOY_WARNING + ' 주소는 아래 이름으로 만들어져요. 이미 있는 내 사이트 이름을 적으면 그 사이트에 올라가요.'); }
+    else if (first) { note($('deployNote'), 'warn', FIRST_DEPLOY_WARNING); }
+    else if (f.ok) { note($('deployNote'), 'info', '「미리보기」는 임시 주소로만 올라가고, 「진짜 공개」는 누르는 즉시 방문자가 보는 사이트가 바뀝니다. (「관리」에서 되돌릴 수 있어요)'); }
+    else { note($('deployNote'), '', ''); }
+
+    $('accountText').textContent = s.loggedIn ? '로그인되어 있어요.' : '로그인이 확인되지 않았어요. 「로그인」을 누르면 브라우저가 열립니다.';
+    $('btnLogin').classList.toggle('pri', !s.loggedIn);
+    $('nodeText').textContent = s.node.ok ? '준비됐어요. (' + s.node.version + ')'
+      : s.node.found ? '지금 버전(' + s.node.version + ')은 오래됐어요. ' + s.node.needs + ' 이상이 필요해요.'
+      : 'Node.js가 없어요. Vercel을 쓰려면 먼저 필요해요.';
+    $('btnNode').disabled = s.node.ok;
+    $('vcText').textContent = !s.vercel.ok ? '아직 설치되지 않았어요.' : '설치되어 있어요. (버전 ' + s.vercel.version + ')' + (s.vercel.old ? ' 오래돼서 업데이트가 필요해요.' : '');
+    $('btnInstall').textContent = s.vercel.ok ? '최신 버전으로 업데이트' : '설치하기';
+    $('btnInstall').disabled = !s.node.ok || !s.npm;
+    $('manageFolder').textContent = f.ok ? '고른 폴더: ' + f.path : '아직 폴더를 고르지 않았어요. 폴더가 필요한 작업은 「시작」 화면에서 폴더를 먼저 골라 주세요.';
+    renderNext();
+  }
+
+  function renderNext() {
+    var s = state, f = s.folder, t, p, label, act;
+    if (!s.node.ok || !s.vercel.ok) { t = '설치부터 해요'; p = '버튼 한 번이면 필요한 것을 차례로 설치하고 로그인까지 이어져요.'; label = '설치하기'; act = setup; }
+    else if (s.vercel.old) { t = 'Vercel을 업데이트해요'; p = '지금 버전은 오래돼서 일부 기능이 안 돼요.'; label = '업데이트'; act = setup; }
+    else if (!s.loggedIn) { t = 'Vercel에 로그인해요'; p = '브라우저에서 계정을 연결해요. 계정이 없으면 그 자리에서 무료로 만들 수 있어요.'; label = '로그인'; act = function () { start('login'); }; }
+    else if (!f.ok) { t = '올릴 폴더를 골라요'; p = '내 웹사이트 파일이 있는 폴더예요.'; label = '폴더 고르기'; act = pick; }
+    else if (!f.published) { t = '처음으로 올려 볼까요?'; p = FIRST_DEPLOY_WARNING; label = '처음 올리기'; act = function () { start('deploy-preview'); }; }
+    else { t = '준비 끝! 미리보기로 확인해요'; p = '확인한 뒤 「진짜 공개」를 누르면 방문자에게 보여요.'; label = '미리보기로 올리기'; act = function () { start('deploy-preview'); }; }
+    $('nextTitle').textContent = t;
+    $('nextText').textContent = p;
+    $('nextBtn').textContent = label;
+    $('nextBtn').hidden = false;
+    $('nextBtn').onclick = act;
+  }
+
+  function pick() {
+    if (busy) { return; }
+    busy = true;
+    $('pick').disabled = true;
+    api('/api/pickfolder', { start: $('folder').value }).then(function (r) {
+      if (r.path) { $('folder').value = r.path; return refresh(r.path); }
+    }).finally(function () { busy = false; $('pick').disabled = false; });
+  }
+
+  // ---------------------------------------------------------- confirm (only for what cannot be undone)
+  var confirmDone = null;
+  function ask(title, text, yesLabel) {
+    $('cTitle').textContent = title;
+    $('cText').textContent = text;
+    $('cYes').textContent = yesLabel;
+    $('confirmOv').hidden = false;
+    $('cNo').focus();   // Enter must not delete anything by accident
+    return new Promise(function (resolve) { confirmDone = resolve; });
+  }
+
+  function closeConfirm(value) {
+    $('confirmOv').hidden = true;
+    if (confirmDone) { confirmDone(value); confirmDone = null; }
+  }
+
+  // returns null when the action can simply run
+  function confirmFor(action, args) {
+    var cleanUrl = (args.url || '').replace(/^https:\/\//, '').replace(/\/+$/, '');
+    switch (action) {
+      case 'remove': return ask('배포를 삭제할까요?', cleanUrl + '\n되돌릴 수 없어요. 주소 대신 프로젝트 이름을 넣었다면 그 프로젝트의 모든 배포가 지워져요.', '삭제');
+      case 'domains-rm': return ask('도메인을 삭제할까요?', args.domain + '\n이 주소로 접속하던 사람은 더 이상 볼 수 없게 될 수 있어요.', '삭제');
+      case 'env-add': return args.overwrite ? ask('환경변수를 덮어쓸까요?', args.name + ' (' + args.target + ')\n지금 저장된 값은 되돌릴 수 없어요.', '덮어쓰기') : null;
+      case 'env-rm': return ask('환경변수를 삭제할까요?', args.name + ' (' + args.target + ')\n되돌릴 수 없어요.', '삭제');
+      default: return null;
+    }
+  }
+
+  // ---------------------------------------------------------- run
+  function argsFor(action) {
+    var v = function (id) { return $(id).value.trim(); };
+    var a = {};
+    if (/^(redeploy|promote|rollback|remove|inspect|build-log|logs|alias)$/.test(action)) { a.url = v('url'); }
+    if (/^(domains-add|domains-rm|dns-ls)$/.test(action)) { a.domain = v('domain'); }
+    if (action === 'alias') { a.domain = v('aliasDomain'); }
+    if (/^env-(add|rm)$/.test(action)) { a.name = v('envName'); a.target = $('envTarget').value; }
+    if (action === 'env-add') { a.value = $('envValue').value; a.overwrite = $('envForce').checked; }
+    if (action === 'switch') { a.name = v('team'); }
+    if (action === 'uninstall') { a.purge = $('purge').checked; }
+    if (/^(deploy-preview|deploy-prod|link)$/.test(action) && state.folder.ok && !state.folder.linked) { a.siteName = v('siteName'); }
+    return a;
+  }
+
+  function missing(action, a) {
+    if ('url' in a && !a.url) { return 'url'; }
+    if ('domain' in a && !a.domain) { return 'domain'; }
+    if ('name' in a && !a.name) { return 'name'; }
+    if (action === 'env-add' && !a.value) { return 'value'; }
+    return '';
+  }
+
+  function start(action) {
+    if (busy) { return; }
+    if (job && job.running) { $('jobOv').hidden = false; return; }
+    busy = true;
+    // read the folder again so the confirmation shows what will really be uploaded
+    refresh().then(function () {
+      var args = argsFor(action);
+      var bad = missing(action, args);
+      if (bad) { return fail(action, bad); }
+      if (/^(deploy-preview|deploy-prod|link|pull|env-.*)$/.test(action) && !state.folder.ok) { return fail(action, state.folder.err); }
+      // what the dialog shows is exactly what gets sent, even if the screen changes meanwhile
+      var folder = state.folder.ok ? state.folder.path : '';
+      var hadEnv = !!(state.folder.ok && state.folder.envFile);
+      var c = confirmFor(action, args);
+      var go = function (confirm) {
+        return api('/api/run', { action: action, args: args, folder: folder, confirm: confirm || '' }).then(function (r) {
+          if (r.err) { return fail(action, r.err); }
+          if (action === 'env-add') { $('envValue').value = ''; }
+          openJob(action);
+          job.hadEnv = hadEnv;
+        });
+      };
+      if (!c) { return go(''); }
+      return c.then(function (value) { if (value !== null) { return go(value); } });
+    }).finally(function () { busy = false; });
+  }
+
+  function fail(action, code) {
+    chain = false;
+    $('jTitle').textContent = TITLES[action] || action;
+    $('jNote').className = 'note warn';
+    $('jNote').textContent = ERRORS[code] || code;
+    $('jLinks').textContent = '';
+    $('jLog').hidden = true;
+    $('jStop').hidden = true;
+    $('jobOv').hidden = false;
+    $('jClose').focus();
+  }
+
+  function openJob(action) {
+    job = { action: action, off: 0, text: '', running: true, opened: false };
+    $('jTitle').textContent = TITLES[action] || action;
+    $('jNote').className = 'note info';
+    $('jNote').textContent = '진행 중이에요. 잠시만 기다려 주세요…';
+    $('jLinks').textContent = '';
+    $('jLog').textContent = '';
+    $('jLog').hidden = false;
+    $('jStop').hidden = false;
+    $('jobOv').hidden = false;
+    poll();
+  }
+
+  function linkButton(label, url) {
+    var b = el('button', 'btn pri', label);
+    b.onclick = function () { api('/api/open', { kind: 'url', url: url }); };
+    $('jLinks').appendChild(b);
+  }
+
+  function poll() {
+    var current = job;
+    api('/api/log?from=' + current.off).then(function (r) {
+      if (current !== job) { return; }
+      current.off = r.off;
+      if (r.text) {
+        current.text = (current.text + r.text).slice(-200000);
+        var pre = $('jLog');
+        var bottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+        pre.textContent = current.text;
+        if (bottom) { pre.scrollTop = pre.scrollHeight; }
+      }
+      if (r.authUrl && !current.opened && r.running) {
+        current.opened = true;
+        $('jNote').textContent = '브라우저가 열리면 로그인하고 「허용」을 눌러 주세요. 끝나면 이 창이 자동으로 바뀝니다.';
+        linkButton('로그인 페이지 열기', r.authUrl);
+        api('/api/open', { kind: 'url', url: r.authUrl });
+      }
+      if (r.running) { setTimeout(poll, 600); return; }
+      finish(r);
+    }, function () { setTimeout(poll, 2000); });
+  }
+
+  // ---------------------------------------------------------- install -> sign in
+  var SETUP = /^(install-node|install|login)$/;
+  function nextStep() {
+    if (!state.node.ok) { return 'install-node'; }
+    if (!state.vercel.ok || state.vercel.old) { return 'install'; }
+    if (!state.loggedIn) { return 'login'; }
+    return '';
+  }
+  function setup() {
+    if (busy || (job && job.running)) { $('jobOv').hidden = !job; return; }
+    chain = true;
+    var step = nextStep();
+    if (step) { start(step); }
+  }
+  function continueSetup(done) {
+    var step = nextStep();
+    if (step === done) { chain = false; return; }   // it did not take; leave the log on screen
+    if (step) { start(step); return; }
+    chain = false;
+    $('jobOv').hidden = true;
+    $('pill').hidden = true;
+    showTab('home');
+  }
+
+  // turn the English output into one Korean sentence
+  function explain(action, rc, text, hadEnv) {
+    if (rc === 0) {
+      if (action === 'deploy-preview' || action === 'deploy-prod' || action === 'redeploy') { return '올리기가 끝났어요. 아래 버튼으로 확인해 보세요.'; }
+      if (action === 'login') { return '로그인됐어요.'; }
+      if (action === 'env-pull') { return '폴더에 .env.local 파일로 받았어요.' + (hadEnv ? ' 전에 있던 파일은 .vercel 폴더에 백업해 뒀어요.' : ''); }
+      if (action === 'logs') { return '최근 30분 동안의 기록이에요.'; }
+      return '잘 됐어요.';
+    }
+    if (/missing_scope|Provide --scope/i.test(text)) { return '팀이 여러 개예요. 「관리」 탭 「계정과 팀」에서 팀을 한 번 바꾼 뒤 다시 해 주세요.'; }
+    if (/Project names can be up to/i.test(text)) { return ERRORS.sitename; }
+    if (/token is not valid|not authenticated|Logged out|No existing credentials|not logged in|vercel login/i.test(text)) { return '로그인이 필요해요. 「시작」 화면에서 로그인한 뒤 다시 해 주세요.'; }
+    if (/ENOTFOUND|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|network/i.test(text)) { return '인터넷 연결에 문제가 있어요. 와이파이를 확인하고 다시 해 주세요.'; }
+    if (/EPERM|EACCES|EBUSY/.test(text)) { return '파일을 쓸 수 없었어요. 다른 창을 닫거나 백신을 잠깐 끄고 다시 해 보세요.'; }
+    if (/already exists/i.test(text)) { return '이미 있어요. 덮어쓰려면 「이미 있으면 덮어쓰기」를 켜고 다시 해 주세요.'; }
+    if (/Command "[^"]*" exited with|Build Failed|Error: .*build/i.test(text)) { return '빌드에 실패했어요. 아래 기록에서 처음 나온 Error 줄이 원인이에요.'; }
+    return '이번엔 안 됐어요. 아래 영어 메시지에 원인이 적혀 있어요.';
+  }
+
+  function finish(r) {
+    job.running = false;
+    $('jStop').hidden = true;
+    $('jLinks').textContent = '';
+    if (r.stopped) {
+      $('jNote').className = 'note warn';
+      $('jNote').textContent = '중지했어요.';
+    } else {
+      $('jNote').className = 'note ' + (r.rc === 0 ? 'ok' : 'bad');
+      $('jNote').textContent = explain(job.action, r.rc, job.text, job.hadEnv);
+    }
+    if (r.rc === 0 && /^(deploy-preview|deploy-prod|redeploy)$/.test(job.action)) {
+      var found = job.text.match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app/g);
+      if (found) {
+        var url = found[found.length - 1];
+        linkButton('사이트 열기', url);
+        var copy = el('button', 'btn', '주소 복사');
+        copy.onclick = function () { navigator.clipboard.writeText(url).then(function () { copy.textContent = '복사했어요'; }); };
+        $('jLinks').appendChild(copy);
+        $('jLinks').appendChild(el('span', '', url));
+      }
+    }
+    // pick an address from the list instead of copying it by hand
+    if (r.rc === 0 && job.action === 'ls') {
+      var list = (job.text.match(/https:\/\/[A-Za-z0-9.-]+\.vercel\.app/g) || []).filter(function (u, i, all) { return all.indexOf(u) === i; }).slice(0, 8);
+      list.forEach(function (u) {
+        var pickUrl = el('button', 'btn', u.replace('https://', ''));
+        pickUrl.onclick = function () { $('url').value = u.replace('https://', ''); $('jobOv').hidden = true; };
+        $('jLinks').appendChild(pickUrl);
+      });
+      if (list.length) { $('jNote').textContent = '주소를 누르면 「배포 주소」 칸에 들어가요.'; }
+    }
+    $('pill').hidden = true;
+    var action = job.action, ok = r.rc === 0 && !r.stopped;
+    if (!ok) { chain = false; }
+    refresh().then(function () { if (ok && SETUP.test(action) && (chain || (action === 'login' && !nextStep()))) { continueSetup(action); } });
+  }
+
+  // ---------------------------------------------------------- events
+  document.querySelectorAll('[data-tab]').forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
+  document.querySelectorAll('[data-run]').forEach(function (b) {
+    b.onclick = function () { chain = SETUP.test(b.dataset.run) && b.dataset.run !== 'login'; start(b.dataset.run); };
+  });
+  // only letters Vercel accepts, typed or pasted
+  $('siteName').oninput = function () { this.value = this.value.toLowerCase().replace(/\s+/g, '-'); };
+  document.querySelectorAll('[data-open]').forEach(function (b) {
+    b.onclick = function () {
+      var d = b.dataset;
+      api('/api/open', { kind: d.open, url: d.url || '', what: d.what || '', folder: $('folder').value, lang: 'ko' }).then(function (r) {
+        if (r.err) { fail(d.what === 'dev' ? '내 PC에서 미리 실행' : d.what === 'init' ? '새 프로젝트' : '열기', r.err === 'none' ? '설명서 파일을 찾지 못했어요.' : r.err); }
+      });
+    };
+  });
+  $('pick').onclick = pick;
+  $('refresh').onclick = function () { refresh(); };
+  $('folder').onchange = function () { refresh(); };
+  $('folder').onkeydown = function (e) { if (e.key === 'Enter') { refresh(); } };
+  $('cNo').onclick = function () { closeConfirm(null); };
+  $('cYes').onclick = function () { closeConfirm('OK'); };
+  $('jStop').onclick = function () { api('/api/stop', {}); };
+  $('jClose').onclick = function () { $('jobOv').hidden = true; $('pill').hidden = !(job && job.running); };
+  $('pill').onclick = function () { $('jobOv').hidden = false; $('pill').hidden = true; };
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') { return; }
+    if (!$('confirmOv').hidden) { closeConfirm(null); }
+    else if (!$('jobOv').hidden) { $('jClose').onclick(); }
+  });
+  window.addEventListener('pagehide', function () { navigator.sendBeacon('/api/bye?k=' + TOKEN); });
+  setInterval(function () { api('/api/ping').catch(function () {}); }, 5000);
+
+  showTab(START_TAB);
+  // a reload must not lose a job that is still running
+  refresh('').then(function () { return api('/api/log?from=0'); }).then(function (r) {
+    if (r && r.running) { openJob(r.action); return; }
+    // opening INSTALL.bat already says "install"; no second click needed
+    if (START_TAB === 'install' && !sessionStorage.getItem('autoSetup') && (!state.node.ok || !state.vercel.ok || state.vercel.old)) {
+      sessionStorage.setItem('autoSetup', '1');
+      setup();
+    }
+  });
+}());
+</script>
+</body>
+</html>
