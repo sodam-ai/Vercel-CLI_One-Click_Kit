@@ -113,12 +113,26 @@ function Invoke-Classic([string]$action) {
             if ($d -notmatch '^([A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]+$') { Write-Host '  취소했습니다.' -ForegroundColor Gray; return }
             $vercelArgs = @('domains', 'add', $d)
         }
+        'logs' {
+            # "vercel logs" 는 연결된 프로젝트 폴더에서만 됩니다.
+            if (-not $linked) { Write-Host '  이 폴더는 아직 Vercel 프로젝트에 연결되지 않았어요. 한 번 올리거나 연결한 뒤 다시 해 주세요.' -ForegroundColor Yellow; return }
+            $u = Read-DeployUrl
+            if (-not $u) { return }
+            $vercelArgs = @('logs', '--deployment', $u)
+        }
         'env-ls'   { $vercelArgs = @('env', 'ls') }
         'env-add'  { $vercelArgs = @('env', 'add') }
         'env-rm'   { $vercelArgs = @('env', 'rm') }
         'env-pull' { $vercelArgs = @('env', 'pull') }
         { $_ -in 'link', 'pull', 'dev', 'init', 'open' } { $vercelArgs = @($action) }
         default { Write-Host "  알 수 없는 작업: $action" -ForegroundColor Yellow; return }
+    }
+    if ($action -like 'deploy-*') {
+        $secrets = @(Get-SecretFiles $folder)
+        if ($secrets.Count) {
+            Write-Host ('  [주의] 비밀 파일이 함께 올라갑니다: ' + ($secrets -join ', ')) -ForegroundColor Yellow
+            if ((Read-Answer '  그래도 올릴까요? (y=올리기, 그냥 Enter=취소)') -ne 'y') { Write-Host '  취소했습니다.' -ForegroundColor Gray; return }
+        }
     }
     Write-Host ''
     $global:ClassicRan = $true

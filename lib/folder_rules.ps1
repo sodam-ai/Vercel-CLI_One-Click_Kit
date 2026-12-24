@@ -7,6 +7,76 @@ function Test-Inside([string]$child, [string]$parent) {
     return ($child + '\').StartsWith($parent.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)
 }
 
+# 지름길 폴더(정션·링크)나 가상 드라이브(subst) 뒤의 실제 위치를 윈도우에 물어봅니다.
+# 알 수 없으면 받은 주소를 그대로 돌려줍니다.
+function Get-RealPath([string]$path) {
+    try {
+        if (-not ('VKit.Disk' -as [type])) {
+            Add-Type -Namespace VKit -Name Disk -MemberDefinition @'
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint mode, uint flags, IntPtr template);
+[DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.SafeFileHandle handle, System.Text.StringBuilder path, uint size, uint flags);
+'@
+        }
+        # 내용은 읽지 않고(access 0) 폴더를 열기만 합니다.
+        $handle = [VKit.Disk]::CreateFileW($path, 0, 7, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
+        try {
+            if (-not $handle.IsInvalid) {
+                $sb = New-Object Text.StringBuilder 1024
+                $n = [VKit.Disk]::GetFinalPathNameByHandleW($handle, $sb, 1024, 0)
+                if ($n -gt 0 -and $n -lt 1024 -and $sb.ToString() -match '^\\\\\?\\([A-Za-z]:\\.*)$') { return $Matches[1] }
+            }
+        } finally { $handle.Dispose() }
+    } catch {}
+    return $path
+}
+
+# 다운로드 폴더는 「속성 → 위치」로 옮길 수 있어서 윈도우 설정에서 읽습니다.
+function Get-DownloadsFolder {
+    try {
+        return [string](Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' -ErrorAction Stop).'{374DE290-123F-4565-9164-39C4925E467B}'
+    } catch { return '' }
+}
+
+# 올리면 안 되는 이유 코드. 괜찮으면 빈 문자열.
+function Get-BlockReason([string]$p, $kitRoots) {
+    $p = $p.TrimEnd('\')
+    if ($p.Length -le 2) { return 'folder_root' }
+    # 키트 자신(또는 키트를 품은 폴더)을 올리면 키트 파일이 공개됩니다.
+    foreach ($k in $kitRoots) { if ((Test-Inside $p $k) -or (Test-Inside $k $p)) { return 'folder_kit' } }
+    $wide = @($env:USERPROFILE, [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'),
+        ($env:USERPROFILE + '\Downloads'), [Environment]::GetFolderPath('MyPictures'), [Environment]::GetFolderPath('MyVideos'),
+        [Environment]::GetFolderPath('MyMusic'), ($env:USERPROFILE + '\Pictures'), ($env:USERPROFILE + '\Videos'),
+        ($env:USERPROFILE + '\Music'), $env:APPDATA, $env:LOCALAPPDATA, $env:OneDrive, (Get-DownloadsFolder))
+    # 지켜야 할 폴더 자체가 지름길(정션)일 수 있어서, 보이는 주소와 실제 위치를 둘 다 비교합니다.
+    foreach ($w in $wide) {
+        if ($w -and ((Test-Inside $w $p) -or (Test-Inside (Get-RealPath $w) $p))) { return 'folder_wide' }
+    }
+    foreach ($s in @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData)) {
+        if ($s -and ((Test-Inside $p $s) -or (Test-Inside $s $p))) { return 'folder_system' }
+    }
+    # 로그인 정보·키가 들어 있는 곳: AppData 전체, 사용자 폴더 바로 아래의 점(.) 폴더
+    if ($env:LOCALAPPDATA) {
+        foreach ($local in @($env:LOCALAPPDATA, (Get-RealPath $env:LOCALAPPDATA))) {
+            $appData = Split-Path -Parent $local
+            if ((Split-Path -Leaf $appData) -eq 'AppData' -and (Test-Inside $p $appData)) { return 'folder_private' }
+        }
+    }
+    if ($env:USERPROFILE) {
+        foreach ($me in @($env:USERPROFILE, (Get-RealPath $env:USERPROFILE))) {
+            if (($p + '\').StartsWith($me.TrimEnd('\') + '\.', [StringComparison]::OrdinalIgnoreCase)) { return 'folder_private' }
+        }
+    }
+    # 위쪽 폴더에 .vercel\repo.json 이 있으면 Vercel 은 그 위쪽 폴더를 통째로 올립니다.
+    $up = Split-Path -Parent $p
+    while ($up) {
+        if ([IO.File]::Exists((Join-Path $up '.vercel\repo.json'))) { return 'folder_repo' }
+        $up = Split-Path -Parent $up
+    }
+    return ''
+}
+
 # 결과: @{ err = '' ; path = 전체경로 }  또는  @{ err = 코드 }
 function Resolve-Folder([string]$raw, [string]$kitRoot) {
     $p = ([string]$raw).Trim().Trim('"').Trim()
@@ -17,31 +87,76 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
     if (-not [IO.Directory]::Exists($p)) { return @{ err = 'folder_missing' } }
     if ($p.TrimEnd('\').Length -le 2) { return @{ err = 'folder_root' } }
     $p = $p.TrimEnd('\')
-    # 키트 자신(또는 키트를 품은 폴더)을 올리면 키트 파일이 공개됩니다.
-    if ((Test-Inside $p $kitRoot) -or (Test-Inside $kitRoot $p)) { return @{ err = 'folder_kit' } }
-    $wide = @($env:USERPROFILE, [Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'),
-        ($env:USERPROFILE + '\Downloads'), [Environment]::GetFolderPath('MyPictures'), [Environment]::GetFolderPath('MyVideos'),
-        [Environment]::GetFolderPath('MyMusic'), ($env:USERPROFILE + '\Pictures'), ($env:USERPROFILE + '\Videos'),
-        ($env:USERPROFILE + '\Music'), $env:APPDATA, $env:LOCALAPPDATA, $env:OneDrive)
-    foreach ($w in $wide) { if ($w -and (Test-Inside $w $p)) { return @{ err = 'folder_wide' } } }
-    foreach ($s in @($env:SystemRoot, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData)) {
-        if ($s -and ((Test-Inside $p $s) -or (Test-Inside $s $p))) { return @{ err = 'folder_system' } }
-    }
-    # 로그인 정보·키가 들어 있는 곳: AppData 전체, 사용자 폴더 바로 아래의 점(.) 폴더
-    if ($env:LOCALAPPDATA) {
-        $appData = Split-Path -Parent $env:LOCALAPPDATA
-        if ((Split-Path -Leaf $appData) -eq 'AppData' -and (Test-Inside $p $appData)) { return @{ err = 'folder_private' } }
-    }
-    if ($env:USERPROFILE -and ($p + '\').StartsWith($env:USERPROFILE.TrimEnd('\') + '\.', [StringComparison]::OrdinalIgnoreCase)) {
-        return @{ err = 'folder_private' }
-    }
-    # 위쪽 폴더에 .vercel\repo.json 이 있으면 Vercel 은 그 위쪽 폴더를 통째로 올립니다.
-    $up = Split-Path -Parent $p
-    while ($up) {
-        if ([IO.File]::Exists((Join-Path $up '.vercel\repo.json'))) { return @{ err = 'folder_repo' } }
-        $up = Split-Path -Parent $up
+    # 보이는 주소와 실제 위치를 둘 다 검사합니다(지름길 폴더·가상 드라이브로 규칙을 건너뛰지 못하게).
+    $kitRoots = @($kitRoot, (Get-RealPath $kitRoot))
+    foreach ($q in @($p, (Get-RealPath $p))) {
+        $why = Get-BlockReason $q $kitRoots
+        if ($why) { return @{ err = $why } }
     }
     return @{ err = ''; path = $p }
+}
+
+# .vercelignore 의 규칙을 정규식으로 바꿉니다. '!'(다시 포함)가 하나라도 있으면
+# 잘못 숨기지 않도록 아무것도 제외하지 않습니다.
+function Get-IgnorePatterns([string]$folder) {
+    $out = @()
+    if (-not [IO.File]::Exists("$folder\.vercelignore")) { return $out }
+    foreach ($line in [IO.File]::ReadAllLines("$folder\.vercelignore")) {
+        $t = $line.Trim()
+        if (-not $t -or $t.StartsWith('#')) { continue }
+        if ($t.StartsWith('!')) { return @() }
+        $t = $t.TrimEnd('/')
+        $rooted = $t.Contains('/')
+        $t = $t.TrimStart('/')
+        if (-not $t) { continue }
+        $rx = [Regex]::Escape($t).Replace('\*\*', '.*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
+        if ($rooted) { $out += '^' + $rx + '(/|$)' } else { $out += '(^|/)' + $rx + '(/|$)' }
+    }
+    return $out
+}
+
+function Test-SecretName([string]$path, [string]$name) {
+    if ($name -match '^\.env(\..+)?\.(local|example|sample|template)$') { return $false }
+    if ($name -match '^(\.env(\..+)?|\.envrc|.+\.(pem|key|pfx|p12)|id_(rsa|dsa|ecdsa|ed25519)|(credentials|secrets)\.json|.*service[-_]?account.*\.json|.*firebase-adminsdk.*\.json)$') { return $true }
+    # .npmrc 는 로그인 열쇠가 적혀 있을 때만 비밀 파일입니다.
+    if ($name -eq '.npmrc') {
+        try { return ([IO.File]::ReadAllText($path) -match '_authToken|_auth\s*=|_password') } catch { return $false }
+    }
+    return $false
+}
+
+# Vercel 이 알아서 빼는 것은 .env.local 계열뿐이고, 다른 비밀 파일은 그대로 올라갑니다.
+# 비밀 파일로 보이는 것을 최대 5개 돌려줍니다. 아래 4단계 폴더까지만 살펴보며,
+# Vercel 이 원래 올리지 않는 폴더와 .vercelignore 에 적은 것은 제외합니다.
+function Get-SecretFiles([string]$folder) {
+    $found = @()
+    try {
+        $root = $folder.TrimEnd('\')
+        $skip = @(Get-IgnorePatterns $root)
+        $queue = New-Object Collections.Queue
+        $queue.Enqueue(@($root, 0))
+        $seen = 0
+        while ($queue.Count -and $seen -lt 5000 -and $found.Count -lt 5) {
+            $dir, $depth = $queue.Dequeue()
+            try {
+                foreach ($f in [IO.Directory]::EnumerateFiles($dir)) {
+                    $seen++
+                    if ($seen -ge 5000 -or $found.Count -ge 5) { break }
+                    if (-not (Test-SecretName $f ([IO.Path]::GetFileName($f)))) { continue }
+                    $rel = $f.Substring($root.Length + 1).Replace('\', '/')
+                    if (-not @($skip | Where-Object { $rel -match $_ }).Count) { $found += $rel }
+                }
+                if ($depth -lt 4) {
+                    foreach ($d in [IO.Directory]::EnumerateDirectories($dir)) {
+                        if (@('node_modules', '.git', '.vercel', '.next', '.venv', 'venv', '__pycache__') -notcontains [IO.Path]::GetFileName($d)) {
+                            $queue.Enqueue(@($d, ($depth + 1)))
+                        }
+                    }
+                }
+            } catch {}
+        }
+    } catch {}
+    return $found
 }
 
 # ---------------------------------------------------------------------

@@ -65,7 +65,7 @@ label.check{display:inline-flex;gap:8px;align-items:center;font-size:15px}
 pre{margin:0;background:#0E1A38;color:#E8EEFF;border-radius:12px;padding:14px 16px;font:13px/1.55 Consolas,'Malgun Gothic',monospace;white-space:pre-wrap;overflow:auto;min-height:120px;max-height:46vh}
 .pill{position:fixed;right:18px;bottom:18px;z-index:10}
 footer{font-size:13px;color:var(--ink3);text-align:center}
-@media (max-width:620px){.top,main{padding-left:14px;padding-right:14px}.band{padding:22px}.band h1{font-size:23px}.card{padding:18px}#folder{flex-basis:100%}}
+@media (max-width:620px){.top,main{padding-left:14px;padding-right:14px}.band{padding:22px}.band h1{font-size:23px}.card{padding:18px}input[type=text],input[type=password]{flex-basis:100%}}
 </style>
 </head>
 <body>
@@ -202,6 +202,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
         <div class="row">
           <input type="password" class="mono" id="envValue" placeholder="값 (화면과 기록에 남지 않아요)" aria-label="환경변수 값" autocomplete="off">
         </div>
+        <div id="envNote"></div>
         <div class="row">
           <label class="check"><input type="checkbox" id="envForce">이미 있으면 덮어쓰기</label>
           <button class="btn pri" data-run="env-add">추가</button>
@@ -333,6 +334,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     name: '이름을 확인해 주세요. 영문·숫자·밑줄(_)만 쓸 수 있고 빈칸은 안 돼요.',
     target: '적용 환경을 골라 주세요.',
     value: '값을 입력해 주세요.',
+    value_long: '값이 너무 길어요. Vercel은 64KB까지만 받아요.',
     busy: '다른 작업이 아직 진행 중이에요. 끝난 뒤에 다시 눌러 주세요.',
     confirm: '「확인」 버튼을 눌러야 진행돼요.',
     sitename: '사이트 이름은 영문 소문자·숫자·- . _ 만 쓸 수 있어요. 예: my-shop',
@@ -416,6 +418,9 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     else if (first) { note($('deployNote'), 'warn', FIRST_DEPLOY_WARNING); }
     else if (f.ok) { note($('deployNote'), 'info', '「미리보기」는 임시 주소로만 올라가고, 「진짜 공개」는 누르는 즉시 방문자가 보는 사이트가 바뀝니다. (「관리」에서 되돌릴 수 있어요)'); }
     else { note($('deployNote'), '', ''); }
+    if (f.ok && f.secrets.length) {
+      $('deployNote').appendChild(el('div', 'note warn', '비밀 파일이 보여요: ' + f.secrets.join(', ') + ' — 그대로 올리면 함께 올라가요. 빼려면 폴더의 .vercelignore 파일에 이름을 적어 주세요.'));
+    }
 
     $('accountText').textContent = s.loggedIn ? '로그인되어 있어요.' : '로그인이 확인되지 않았어요. 「로그인」을 누르면 브라우저가 열립니다.';
     $('btnLogin').classList.toggle('pri', !s.loggedIn);
@@ -477,6 +482,10 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
       case 'remove': return ask('배포를 삭제할까요?', cleanUrl + '\n되돌릴 수 없어요. 주소 대신 프로젝트 이름을 넣었다면 그 프로젝트의 모든 배포가 지워져요.', '삭제');
       case 'domains-rm': return ask('도메인을 삭제할까요?', args.domain + '\n이 주소로 접속하던 사람은 더 이상 볼 수 없게 될 수 있어요.', '삭제');
       case 'env-add': return args.overwrite ? ask('환경변수를 덮어쓸까요?', args.name + ' (' + args.target + ')\n지금 저장된 값은 되돌릴 수 없어요.', '덮어쓰기') : null;
+      case 'deploy-preview':
+      case 'deploy-prod':
+        var secrets = state.folder.ok ? state.folder.secrets : [];
+        return secrets.length ? ask('비밀 파일도 함께 올릴까요?', secrets.join(', ') + '\n올린 뒤에는 되돌릴 수 없어요. 확실하지 않으면 취소하세요.', '그래도 올리기') : null;
       case 'env-rm': return ask('환경변수를 삭제할까요?', args.name + ' (' + args.target + ')\n되돌릴 수 없어요.', '삭제');
       default: return null;
     }
@@ -502,6 +511,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     if ('domain' in a && !a.domain) { return 'domain'; }
     if ('name' in a && !a.name) { return 'name'; }
     if (action === 'env-add' && !a.value) { return 'value'; }
+    if (action === 'env-add' && new TextEncoder().encode(a.value).length > 65536) { return 'value_long'; }
     return '';
   }
 
@@ -684,6 +694,15 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
       });
     };
   });
+  // the one-line box would join the lines of a key without a word
+  function refuseLines(e, data) {
+    if (!data || !/[\r\n]/.test(data.getData('text').replace(/[\r\n]+$/, ''))) { return; }
+    e.preventDefault();
+    note($('envNote'), 'warn', '여러 줄로 된 값은 여기에 넣으면 줄바꿈이 사라져 망가져요. vercel.com 의 프로젝트 → Settings → Environment Variables 에서 넣어 주세요.');
+  }
+  $('envValue').onpaste = function (e) { refuseLines(e, e.clipboardData); };
+  $('envValue').ondrop = function (e) { refuseLines(e, e.dataTransfer); };
+  $('envValue').oninput = function () { note($('envNote'), '', ''); };
   $('pick').onclick = pick;
   $('refresh').onclick = function () { refresh(); };
   $('folder').onchange = function () { refresh(); };

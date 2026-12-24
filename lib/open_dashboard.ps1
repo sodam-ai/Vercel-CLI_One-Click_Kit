@@ -11,7 +11,7 @@ try {
     $root = Split-Path -Parent $lib
 
     # 다운로드 차단(Mark of the Web) 해제
-    try { Get-ChildItem -LiteralPath $root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+    try { @(Get-ChildItem -LiteralPath $root -Filter '*.bat' -File) + @(Get-ChildItem -LiteralPath (Join-Path $root 'lib') -File) | Unblock-File -ErrorAction SilentlyContinue } catch {}
 
     Write-Host ''
     Write-Host '  대시보드 창을 여는 중입니다. 잠시만 기다려 주세요...' -ForegroundColor Gray

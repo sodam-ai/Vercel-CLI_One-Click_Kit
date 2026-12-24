@@ -411,12 +411,7 @@ goto :MAIN_MENU
 cls
 echo.
 echo   === 기록 보기 / View Logs ===
-echo   배포 주소(URL)를 입력하세요. (Type the deploy URL.)
-echo.
-set "LOG_URL="
-set /p "LOG_URL=   배포 URL (그냥 Enter=취소) / Deploy URL (Enter to skip): "
-if "!LOG_URL!"=="" goto :MAIN_MENU
-call vercel logs !LOG_URL!
+call :CLASSIC_PS logs
 echo.
 pause
 goto :MAIN_MENU

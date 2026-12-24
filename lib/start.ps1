@@ -16,7 +16,7 @@ Set-Location $Root
 . (Join-Path $LibDir 'classic.ps1')
 
 # 다운로드 차단(Mark of the Web) 자동 해제 - 받은 파일이 윈도우에 막히지 않게
-try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+try { @(Get-ChildItem -LiteralPath $Root -Filter '*.bat' -File) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'lib') -File) | Unblock-File -ErrorAction SilentlyContinue } catch {}
 
 function Has-Command([string]$name) {
     $c = Get-Command $name -ErrorAction SilentlyContinue
@@ -309,7 +309,7 @@ function Show-Diagnosis {
             '1' {
                 Write-Host ''
                 Write-Host '  이 폴더의 파일들에 걸린 윈도우 차단을 풉니다...' -ForegroundColor Gray
-                try { Get-ChildItem -LiteralPath $Root -Recurse -File -ErrorAction SilentlyContinue | Unblock-File -ErrorAction SilentlyContinue } catch {}
+                try { @(Get-ChildItem -LiteralPath $Root -Filter '*.bat' -File) + @(Get-ChildItem -LiteralPath (Join-Path $Root 'lib') -File) | Unblock-File -ErrorAction SilentlyContinue } catch {}
                 Write-Host '  완료했습니다.' -ForegroundColor Green
                 Pause-Key
             }
@@ -375,13 +375,7 @@ function Use-Advanced {
 
         switch ($c.Trim().ToUpper()) {
             '1' { Write-Host ''; Write-Host '  ==== 배포 목록 ====' -ForegroundColor Cyan; Write-Host ''; & vercel ls; Explain-Result -Code $LASTEXITCODE -Context 'list'; Pause-Key }
-            '2' {
-                Write-Host ''
-                $u = Read-Host '  로그를 볼 배포 주소(URL)를 붙여넣고 Enter (그냥 Enter=취소)'
-                if ($null -eq $u) { $u = '' }
-                if ($u.Trim() -ne '') { & vercel logs $u.Trim(); Explain-Result -Code $LASTEXITCODE -Context 'list' }
-                Pause-Key
-            }
+            '2' { Invoke-ClassicAndExplain 'logs' 'list' }
             '3' { Invoke-ClassicAndExplain 'env-ls' 'list' }
             '4' { Invoke-ClassicAndExplain 'env-add' '' }
             '5' { Invoke-ClassicAndExplain 'env-pull' 'env-pull' }

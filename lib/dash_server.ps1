@@ -256,7 +256,7 @@ function Get-FolderInfo([string]$raw) {
   $project = [string](Get-LinkInfo $p).projectName
   $suggested = ''
   if (-not (Test-Linked $p)) { $suggested = Get-SiteName $p }
-  return @{ ok = $true; path = $p; suggestedName = $suggested; linked = (Test-Linked $p); published = ((Test-Linked $p) -and (Test-Published $p)); project = $project; files = @($names); more = $more; looksWeb = $web; envFile = [IO.File]::Exists("$p\.env.local") }
+  return @{ ok = $true; path = $p; suggestedName = $suggested; linked = (Test-Linked $p); published = ((Test-Linked $p) -and (Test-Published $p)); project = $project; files = @($names); more = $more; looksWeb = $web; envFile = [IO.File]::Exists("$p\.env.local"); secrets = @(Get-SecretFiles $p) }
 }
 
 function Save-LastFolder([string]$p) {
@@ -287,19 +287,24 @@ function Add-Log([string]$text) {
 }
 
 function New-Pipe($reader) {
-  $p = @{ stream = $reader.BaseStream; buf = (New-Object byte[] 8192); dec = [Text.Encoding]::UTF8.GetDecoder(); task = $null; eof = $false }
+  $p = @{ stream = $reader.BaseStream; buf = (New-Object byte[] 65536); dec = [Text.Encoding]::UTF8.GetDecoder(); task = $null; eof = $false }
   $p.task = $p.stream.ReadAsync($p.buf, 0, $p.buf.Length)
   return $p
 }
 
 function Read-Pipe($pipe) {
-  while (-not $pipe.eof -and $pipe.task.IsCompleted) {
+  # keep taking what arrives: the command cannot go on until its output is read.
+  # The time limit lets the window be answered even when output never pauses.
+  $taken = 0
+  $watch = [Diagnostics.Stopwatch]::StartNew()
+  while (-not $pipe.eof -and $taken -lt 1048576 -and $watch.ElapsedMilliseconds -lt 100 -and [Threading.Tasks.Task]::WaitAny(@($pipe.task), 10) -ge 0) {
     $n = 0
     if (-not $pipe.task.IsFaulted -and -not $pipe.task.IsCanceled) { $n = $pipe.task.Result }
     if ($n -le 0) { $pipe.eof = $true; return }
     $chars = New-Object char[] ($n + 4)
     $c = $pipe.dec.GetChars($pipe.buf, 0, $n, $chars, 0)
     Add-Log (New-Object string ($chars, 0, $c))
+    $taken += $n
     $pipe.task = $pipe.stream.ReadAsync($pipe.buf, 0, $pipe.buf.Length)
   }
 }
@@ -408,7 +413,7 @@ $Actions = @{
   'install' = 'no'; 'install-node' = 'no'; 'uninstall' = 'no'
   'whoami' = 'no'; 'login' = 'no'; 'logout' = 'no'; 'teams' = 'no'; 'switch' = 'no'
   'link' = 'yes'; 'pull' = 'linked'; 'deploy-preview' = 'yes'; 'deploy-prod' = 'yes'
-  'redeploy' = 'no'; 'promote' = 'no'; 'rollback' = 'no'; 'remove' = 'no'; 'ls' = 'opt'; 'inspect' = 'no'; 'build-log' = 'no'; 'logs' = 'no'
+  'redeploy' = 'no'; 'promote' = 'no'; 'rollback' = 'no'; 'remove' = 'no'; 'ls' = 'opt'; 'inspect' = 'no'; 'build-log' = 'no'; 'logs' = 'linked'
   'env-ls' = 'linked'; 'env-add' = 'linked'; 'env-rm' = 'linked'; 'env-pull' = 'linked'
   'domains-ls' = 'no'; 'domains-add' = 'opt'; 'domains-rm' = 'no'; 'dns-ls' = 'no'; 'alias' = 'no'
 }
@@ -442,7 +447,11 @@ function Start-Action($body) {
       if ($name -notmatch $RxEnvName) { return @{ err = 'name' } }
       if ($target -notmatch $RxTarget) { return @{ err = 'target' } }
     }
-    '^env-add\z' { if (-not $value -or $value.Length -gt 60000) { return @{ err = 'value' } } }
+    '^env-add\z' {
+      if (-not $value) { return @{ err = 'value' } }
+      # Vercel reads one block of standard input; more than this would be cut off without a word
+      if ([Text.Encoding]::UTF8.GetByteCount($value) -gt 65536) { return @{ err = 'value_long' } }
+    }
     '^switch\z' { if ($name -notmatch $RxName) { return @{ err = 'name' } } }
   }
   if ($project -and $project -notmatch $RxName) { return @{ err = 'name' } }
@@ -462,8 +471,9 @@ function Start-Action($body) {
   if ($need -eq 'linked' -and -not $linked) { return @{ err = 'not_linked' } }
   if ($action -eq 'domains-add' -and -not $project -and -not $linked) { return @{ err = 'not_linked' } }
 
-  # Only what cannot be undone asks, with one button: deletes, and overwriting a secret.
+  # Only what cannot be undone asks, with one button: deletes, overwriting a secret, uploading secret files.
   $ask = ($action -match '^(remove|domains-rm|env-rm)\z') -or ($action -eq 'env-add' -and $a.overwrite)
+  if ($action -match '^deploy-' -and @(Get-SecretFiles $folder).Count) { $ask = $true }
   if ($ask -and ([string]$body.confirm) -cne 'OK') { return @{ err = 'confirm' } }
   if ($action -match '^(remove|domains-rm|env-rm)\z' -and (Test-OldVercel $t)) { return @{ err = 'old_vercel' } }
 
