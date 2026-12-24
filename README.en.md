@@ -275,9 +275,9 @@ If something went wrong: 「관리」 tab → **배포 목록** (deployment list
 
 ### 10-3. Folders that cannot be uploaded, and secret files
 
-**Blocked folders** (so your files are not published by mistake): the kit folder; the **whole** Desktop, Documents, Downloads, Pictures, Videos, Music or user folder; a whole drive; Windows and program folders; places holding sign-in data (`AppData`, dot folders such as `.ssh`); folders whose parent is linked to Vercel as a repository. A website folder **inside** Desktop or Documents can be chosen.
+**Blocked folders** (so your files are not published by mistake): the kit folder; the **whole** Desktop, Documents, Downloads, Pictures, Videos, Music or user folder; a whole drive; Windows and program folders; places holding sign-in data (`AppData`, dot folders such as `.ssh`); folders whose parent is linked to Vercel as a repository; shortcut (junction) folders whose real location cannot be found out; folders that lead back to your own PC through a network path. A website folder **inside** Desktop or Documents can be chosen.
 
-**Secret file check:** if the folder (down to 4 levels) contains files such as `.env`, `.pem` or private keys, you are asked once more before uploading.
+**Secret file check:** if the folder or its subfolders contain files such as `.env`, `.pem` or private keys, you are asked once more before uploading. You are also told and asked when the check could not be finished, because there are very many files and folders (more than about 20,000) or some folder cannot be read.
 
 ![Secret file confirmation: two file names with 취소 (cancel) and 그래도 올리기 (upload anyway) buttons.](docs/images/dashboard-secret-confirm.png)
 
@@ -517,7 +517,7 @@ Vercel CLI usage statistics can be turned off ([section 9](#9-settings)). Data h
 |---|---|
 | The internal server is reachable only at `127.0.0.1` (your computer) | It cannot stop malware already running under your account on the same PC |
 | A new secret ticket each launch, address check, external resources blocked on the screen (CSP) | No outside security audit has been done |
-| Risky folders are blocked | A network drive that points back to your own PC may not be detected |
+| Risky folders are blocked | A network drive that points back to your own PC by IP address may not be recognized |
 | Secret file name check | Secrets inside file contents are not searched |
 | Environment variable values are passed through standard input, not the command line | You must keep a downloaded `.env.local` safe yourself |
 

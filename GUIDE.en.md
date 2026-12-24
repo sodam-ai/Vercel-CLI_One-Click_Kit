@@ -73,7 +73,7 @@ It lets you use **Vercel** (which puts your website on the internet) through a
 
 Buttons to **open or copy the address** appear. That's your site!
 
-> 🔧 Domains, env vars, logs and rollback are on the **「관리」** (Manage) tab. Deletions, overwrites, and uploading secret files (`.env`, keys; found by name, up to 4 folders deep) ask once more.
+> 🔧 Domains, env vars, logs and rollback are on the **「관리」** (Manage) tab. Deletions, overwrites, and uploading secret files (`.env`, keys; found by name, including subfolders) ask once more.
 
 ---
 
