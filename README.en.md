@@ -174,7 +174,7 @@ parent is linked to Vercel as a repository. For Desktop, Documents and so on, pi
   (In the black-window menu: press `Y` once.)
 - **Your code/files, Node.js and already-published sites are kept.**
 - Removes the Vercel CLI (global npm package). The login/config folder (`%USERPROFILE%\.vercel`) is
-  deleted **only if you tick 「설정 폴더도 지우기」**.
+  deleted **only if you tick 「로그인 정보도 지우기」** (also delete the sign-in).
 
 ---
 

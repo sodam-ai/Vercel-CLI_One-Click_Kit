@@ -348,6 +348,17 @@ function Update-Job {
       if ([IO.Directory]::Exists($cfg)) { Remove-Item -LiteralPath $cfg -Recurse -Force }
     } catch { Add-Log ("`n" + $_.Exception.Message + "`n") }
   }
+  if ($j.action -eq 'uninstall' -and -not $j.stopped -and (Test-LoggedIn)) {
+    # signing out did not work, so the login is still on this PC
+    if ($rc -eq 0 -and $j.purge) {
+      foreach ($p in Get-AuthPaths) {
+        foreach ($f in @($p, (Join-Path (Split-Path -Parent $p) 'config.json'))) {
+          try { if ([IO.File]::Exists($f)) { [IO.File]::Delete($f) } } catch { Add-Log ("`n" + $_.Exception.Message + "`n") }
+        }
+      }
+    }
+    if (Test-LoggedIn) { Add-Log "`n[kit] sign-in-left`n" } else { Add-Log "`n[kit] sign-in-removed-locally`n" }
+  }
   if ($j.action -match '^(install|install-node|uninstall)\z') { $script:verCache = @{} }
   if ($rc -eq 0 -and $j.folder -and $j.action -match '^deploy-(preview|prod)\z') { Add-Published $j.folder }
 }

@@ -257,7 +257,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     <div class="card">
       <h2>Vercel 프로그램 제거</h2>
       <p>로그아웃한 뒤 Vercel 프로그램을 지웁니다. 내가 만든 코드와 파일, Node.js, 인터넷에 이미 올린 사이트는 그대로 남아요.</p>
-      <div class="row"><label class="check"><input type="checkbox" id="purge">로그인·설정 폴더(.vercel, 내 사용자 폴더)도 지우기</label></div>
+      <div class="row"><label class="check"><input type="checkbox" id="purge">로그인 정보도 지우기 (설정 폴더 .vercel 포함)</label></div>
       <div class="row"><button class="btn danger" data-run="uninstall">제거하기</button></div>
     </div>
   </section>
@@ -613,6 +613,8 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
   // turn the English output into one Korean sentence
   function explain(action, rc, text, hadEnv) {
     if (rc === 0) {
+      if (text.indexOf('[kit] sign-in-left') >= 0) { return 'Vercel은 지웠지만 로그아웃이 안 돼서 로그인 정보가 남아 있어요. 「로그인 정보도 지우기」를 켜고 다시 제거하거나, vercel.com/account/tokens 에서 토큰을 지우세요.'; }
+      if (text.indexOf('[kit] sign-in-removed-locally') >= 0) { return '로그아웃은 안 됐지만 이 PC의 로그인 정보는 지웠어요. 더 확실히 하려면 vercel.com/account/tokens 에서 토큰도 지우세요.'; }
       if (action === 'deploy-preview' || action === 'deploy-prod' || action === 'redeploy') { return '올리기가 끝났어요. 아래 버튼으로 확인해 보세요.'; }
       if (action === 'login') { return '로그인됐어요.'; }
       if (action === 'env-pull') { return '폴더에 .env.local 파일로 받았어요.' + (hadEnv ? ' 전에 있던 파일은 .vercel 폴더에 백업해 뒀어요.' : ''); }
@@ -637,7 +639,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
       $('jNote').className = 'note warn';
       $('jNote').textContent = '중지했어요.';
     } else {
-      $('jNote').className = 'note ' + (r.rc === 0 ? 'ok' : 'bad');
+      $('jNote').className = 'note ' + (r.rc !== 0 ? 'bad' : job.text.indexOf('[kit] sign-in-') >= 0 ? 'warn' : 'ok');
       $('jNote').textContent = explain(job.action, r.rc, job.text, job.hadEnv);
     }
     if (r.rc === 0 && /^(deploy-preview|deploy-prod|redeploy)$/.test(job.action)) {
