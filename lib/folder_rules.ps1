@@ -8,8 +8,9 @@ function Test-Inside([string]$child, [string]$parent) {
 }
 
 # 지름길 폴더(정션·링크)나 가상 드라이브(subst) 뒤의 실제 위치를 윈도우에 물어봅니다.
-# 알 수 없으면 받은 주소를 그대로 돌려줍니다.
-function Get-RealPath([string]$path) {
+# 네트워크 위치는 \\서버\공유\... 모양으로 돌려줍니다.
+# 알 수 없으면 받은 주소를 그대로 돌려주고, -Strict 를 주면 $null 을 돌려줍니다.
+function Get-RealPath([string]$path, [switch]$Strict) {
     try {
         if (-not ('VKit.Disk' -as [type])) {
             Add-Type -Namespace VKit -Name Disk -MemberDefinition @'
@@ -23,13 +24,35 @@ public static extern uint GetFinalPathNameByHandleW(Microsoft.Win32.SafeHandles.
         $handle = [VKit.Disk]::CreateFileW($path, 0, 7, [IntPtr]::Zero, 3, 0x02000000, [IntPtr]::Zero)
         try {
             if (-not $handle.IsInvalid) {
-                $sb = New-Object Text.StringBuilder 1024
-                $n = [VKit.Disk]::GetFinalPathNameByHandleW($handle, $sb, 1024, 0)
-                if ($n -gt 0 -and $n -lt 1024 -and $sb.ToString() -match '^\\\\\?\\([A-Za-z]:\\.*)$') { return $Matches[1] }
+                $sb = New-Object Text.StringBuilder 32768
+                $n = [VKit.Disk]::GetFinalPathNameByHandleW($handle, $sb, 32768, 0)
+                if ($n -gt 0 -and $n -lt 32768) {
+                    $real = $sb.ToString()
+                    if ($real -match '^\\\\\?\\([A-Za-z]:\\.*)$') { return $Matches[1] }
+                    if ($real -match '^\\\\\?\\UNC\\(.+)$') { return '\\' + $Matches[1] }
+                }
             }
         } finally { $handle.Dispose() }
     } catch {}
+    if ($Strict) { return $null }
     return $path
+}
+
+# 지름길(정션·링크)을 거치는 주소인지. 알 수 없으면 거친다고 봅니다.
+function Test-HasLink([string]$path) {
+    $q = $path
+    while ($q -and $q.Length -gt 3) {
+        try { if ([IO.File]::GetAttributes($q) -band [IO.FileAttributes]::ReparsePoint) { return $true } } catch { return $true }
+        $q = Split-Path -Parent $q
+    }
+    return $false
+}
+
+# 네트워크를 거쳐 이 PC를 다시 가리키는 주소인지
+function Test-OwnShare([string]$path) {
+    if ($path -notmatch '^\\\\([^\\]+)\\') { return $false }
+    $server = $Matches[1]
+    return ($server -match '^(localhost|127(\.\d+){3})$' -or $server -ieq $env:COMPUTERNAME -or $server -like ($env:COMPUTERNAME + '.*'))
 }
 
 # 다운로드 폴더는 「속성 → 위치」로 옮길 수 있어서 윈도우 설정에서 읽습니다.
@@ -93,6 +116,10 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
         $why = Get-BlockReason $q $kitRoots
         if ($why) { return @{ err = $why } }
     }
+    # 실제 위치를 모르는 지름길 폴더와, 네트워크로 이 PC를 가리키는 길은 검사할 수 없어 막습니다.
+    $real = Get-RealPath $p -Strict
+    if (-not $real) { if (Test-HasLink $p) { return @{ err = 'folder_link' } } }
+    elseif (Test-OwnShare $real) { return @{ err = 'folder_link' } }
     return @{ err = ''; path = $p }
 }
 
@@ -101,16 +128,19 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
 function Get-IgnorePatterns([string]$folder) {
     $out = @()
     if (-not [IO.File]::Exists("$folder\.vercelignore")) { return $out }
-    foreach ($line in [IO.File]::ReadAllLines("$folder\.vercelignore")) {
+    try { $lines = [IO.File]::ReadAllLines("$folder\.vercelignore") } catch { return $out }
+    foreach ($line in $lines) {
         $t = $line.Trim()
         if (-not $t -or $t.StartsWith('#')) { continue }
         if ($t.StartsWith('!')) { return @() }
+        $tail = '(/|$)'
+        if ($t.EndsWith('/')) { $tail = '/' }   # "이름/" 은 폴더만 뺍니다
         $t = $t.TrimEnd('/')
         $rooted = $t.Contains('/')
         $t = $t.TrimStart('/')
         if (-not $t) { continue }
         $rx = [Regex]::Escape($t).Replace('\*\*', '.*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
-        if ($rooted) { $out += '^' + $rx + '(/|$)' } else { $out += '(^|/)' + $rx + '(/|$)' }
+        if ($rooted) { $out += '^' + $rx + $tail } else { $out += '(^|/)' + $rx + $tail }
     }
     return $out
 }
@@ -126,36 +156,41 @@ function Test-SecretName([string]$path, [string]$name) {
 }
 
 # Vercel 이 알아서 빼는 것은 .env.local 계열뿐이고, 다른 비밀 파일은 그대로 올라갑니다.
-# 비밀 파일로 보이는 것을 최대 5개 돌려줍니다. 아래 4단계 폴더까지만 살펴보며,
+# 비밀 파일로 보이는 것을 최대 5개 돌려줍니다. 하위 폴더까지 살펴보며,
 # Vercel 이 원래 올리지 않는 폴더와 .vercelignore 에 적은 것은 제외합니다.
+# 끝까지 살펴보지 못했으면 목록 끝에 '*' (파일 이름에 쓸 수 없는 글자)를 붙입니다.
+$SecretScanLimit = 20000
 function Get-SecretFiles([string]$folder) {
     $found = @()
+    $partial = $false
     try {
         $root = $folder.TrimEnd('\')
         $skip = @(Get-IgnorePatterns $root)
         $queue = New-Object Collections.Queue
-        $queue.Enqueue(@($root, 0))
+        $queue.Enqueue($root)
         $seen = 0
-        while ($queue.Count -and $seen -lt 5000 -and $found.Count -lt 5) {
-            $dir, $depth = $queue.Dequeue()
+        while ($queue.Count -and $found.Count -lt 5) {
+            if ($seen -ge $SecretScanLimit) { $partial = $true; break }
+            $dir = [string]$queue.Dequeue()
             try {
                 foreach ($f in [IO.Directory]::EnumerateFiles($dir)) {
+                    if ($found.Count -ge 5) { break }
                     $seen++
-                    if ($seen -ge 5000 -or $found.Count -ge 5) { break }
+                    if ($seen -gt $SecretScanLimit) { $partial = $true; break }
                     if (-not (Test-SecretName $f ([IO.Path]::GetFileName($f)))) { continue }
                     $rel = $f.Substring($root.Length + 1).Replace('\', '/')
                     if (-not @($skip | Where-Object { $rel -match $_ }).Count) { $found += $rel }
                 }
-                if ($depth -lt 4) {
-                    foreach ($d in [IO.Directory]::EnumerateDirectories($dir)) {
-                        if (@('node_modules', '.git', '.vercel', '.next', '.venv', 'venv', '__pycache__') -notcontains [IO.Path]::GetFileName($d)) {
-                            $queue.Enqueue(@($d, ($depth + 1)))
-                        }
-                    }
+                foreach ($d in [IO.Directory]::EnumerateDirectories($dir)) {
+                    if (@('node_modules', '.git', '.vercel', '.next', '.venv', 'venv', '__pycache__') -contains [IO.Path]::GetFileName($d)) { continue }
+                    $seen++   # 폴더도 세어야 자기를 가리키는 지름길에서 끝이 납니다
+                    if ($seen -gt $SecretScanLimit) { $partial = $true; break }
+                    $queue.Enqueue($d)
                 }
-            } catch {}
+            } catch { $partial = $true }
         }
-    } catch {}
+    } catch { $partial = $true }
+    if ($partial) { $found += '*' }
     return $found
 }
 

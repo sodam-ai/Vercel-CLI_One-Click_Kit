@@ -17,6 +17,7 @@ $FolderMessages = @{
     folder_wide    = '바탕화면·문서·다운로드 같은 폴더는 통째로 공개될 수 있어 막았어요. 그 안의 웹사이트 폴더를 골라 주세요.'
     folder_system  = '윈도우/프로그램 폴더는 올릴 수 없어요.'
     folder_private = '로그인 정보나 비밀 파일이 들어 있는 곳이라 올릴 수 없어요.'
+    folder_link    = '이 폴더의 실제 위치를 확인할 수 없어요(지름길 폴더나 네트워크 경로). 실제 폴더를 직접 골라 주세요.'
     folder_repo    = '위쪽 폴더가 Vercel 저장소로 연결돼 있어 통째로 올라가요. 다른 폴더를 골라 주세요.'
 }
 
@@ -130,7 +131,9 @@ function Invoke-Classic([string]$action) {
     if ($action -like 'deploy-*') {
         $secrets = @(Get-SecretFiles $folder)
         if ($secrets.Count) {
-            Write-Host ('  [주의] 비밀 파일이 함께 올라갑니다: ' + ($secrets -join ', ')) -ForegroundColor Yellow
+            $named = @($secrets | Where-Object { $_ -ne '*' })
+            if ($named.Count) { Write-Host ('  [주의] 비밀 파일이 함께 올라갑니다: ' + ($named -join ', ')) -ForegroundColor Yellow }
+            if ($secrets -contains '*') { Write-Host '  [주의] 파일이 너무 많거나 읽을 수 없는 곳이 있어, 비밀 파일을 끝까지 확인하지 못했어요.' -ForegroundColor Yellow }
             if ((Read-Answer '  그래도 올릴까요? (y=올리기, 그냥 Enter=취소)') -ne 'y') { Write-Host '  취소했습니다.' -ForegroundColor Gray; return }
         }
     }

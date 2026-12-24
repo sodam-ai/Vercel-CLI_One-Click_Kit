@@ -307,6 +307,10 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
   // Shown before the very first upload of a folder.
   var FIRST_DEPLOY_WARNING = '처음 올리는 프로젝트는 「미리보기」를 골라도 누구나 볼 수 있는 진짜 주소가 만들어져요. (Vercel의 규칙이에요)';
 
+  // '*' in the list means the folder could not be checked to the end
+  var PARTIAL_SCAN = '파일이 너무 많거나 읽을 수 없는 곳이 있어, 비밀 파일을 끝까지 확인하지 못했어요.';
+  function secretNames(list) { return list.filter(function (n) { return n !== '*'; }); }
+
   var TITLES = {
     'install': 'Vercel 설치', 'install-node': 'Node.js 설치', 'uninstall': 'Vercel 제거', 'login': '로그인', 'logout': '로그아웃',
     'whoami': '내 계정 확인', 'teams': '팀 목록', 'switch': '팀 바꾸기', 'link': '프로젝트 연결', 'pull': '설정 받아오기',
@@ -326,6 +330,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     folder_wide: '바탕화면·문서·다운로드처럼 파일이 잔뜩 모인 폴더는 통째로 공개될 수 있어 막았어요. 그 안의 웹사이트 폴더를 골라 주세요.',
     folder_system: '윈도우나 프로그램 폴더는 올릴 수 없어요.',
     folder_private: '로그인 정보나 비밀 파일이 들어 있는 곳이라 올릴 수 없어요.',
+    folder_link: '이 폴더의 실제 위치를 확인할 수 없어요(지름길 폴더나 네트워크 경로). 실제 폴더를 직접 골라 주세요.',
     folder_repo: '위쪽 폴더가 Vercel 저장소로 연결돼 있어 위쪽 폴더까지 통째로 올라가요. 그 연결 밖의 폴더를 골라 주세요.',
     not_linked: '고른 폴더가 아직 Vercel 프로젝트에 연결되지 않았어요. 「프로젝트 연결」을 하거나 한 번 올린 뒤 다시 해 주세요.',
     not_installed: '아직 설치되지 않았어요. 「설치」 화면에서 먼저 설치해 주세요.',
@@ -418,9 +423,10 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     else if (first) { note($('deployNote'), 'warn', FIRST_DEPLOY_WARNING); }
     else if (f.ok) { note($('deployNote'), 'info', '「미리보기」는 임시 주소로만 올라가고, 「진짜 공개」는 누르는 즉시 방문자가 보는 사이트가 바뀝니다. (「관리」에서 되돌릴 수 있어요)'); }
     else { note($('deployNote'), '', ''); }
-    if (f.ok && f.secrets.length) {
-      $('deployNote').appendChild(el('div', 'note warn', '비밀 파일이 보여요: ' + f.secrets.join(', ') + ' — 그대로 올리면 함께 올라가요. 빼려면 폴더의 .vercelignore 파일에 이름을 적어 주세요.'));
+    if (f.ok && secretNames(f.secrets).length) {
+      $('deployNote').appendChild(el('div', 'note warn', '비밀 파일이 보여요: ' + secretNames(f.secrets).join(', ') + ' — 그대로 올리면 함께 올라가요. 빼려면 폴더의 .vercelignore 파일에 이름을 적어 주세요.'));
     }
+    if (f.ok && f.secrets.indexOf('*') >= 0) { $('deployNote').appendChild(el('div', 'note warn', PARTIAL_SCAN)); }
 
     $('accountText').textContent = s.loggedIn ? '로그인되어 있어요.' : '로그인이 확인되지 않았어요. 「로그인」을 누르면 브라우저가 열립니다.';
     $('btnLogin').classList.toggle('pri', !s.loggedIn);
@@ -485,7 +491,12 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
       case 'deploy-preview':
       case 'deploy-prod':
         var secrets = state.folder.ok ? state.folder.secrets : [];
-        return secrets.length ? ask('비밀 파일도 함께 올릴까요?', secrets.join(', ') + '\n올린 뒤에는 되돌릴 수 없어요. 확실하지 않으면 취소하세요.', '그래도 올리기') : null;
+        if (!secrets.length) { return null; }
+        var named = secretNames(secrets), lines = [];
+        if (named.length) { lines.push(named.join(', ')); }
+        if (named.length < secrets.length) { lines.push(PARTIAL_SCAN); }
+        lines.push('올린 뒤에는 되돌릴 수 없어요. 확실하지 않으면 취소하세요.');
+        return ask(named.length ? '비밀 파일도 함께 올릴까요?' : '끝까지 확인하지 못했어요. 그래도 올릴까요?', lines.join('\n'), '그래도 올리기');
       case 'env-rm': return ask('환경변수를 삭제할까요?', args.name + ' (' + args.target + ')\n되돌릴 수 없어요.', '삭제');
       default: return null;
     }
