@@ -18,6 +18,15 @@ It lets you use **Vercel** (which puts your website on the internet) through a
 
 ---
 
+## Get the kit (once)
+
+1. Open <https://github.com/sodam-ai/Vercel-CLI_One-Click_Kit>.
+2. Press the green **Code** button → **Download ZIP**.
+3. Right-click the file → **Extract All**. Double-clicking **inside** the ZIP does not work.
+4. You are ready when you see `시작하기.bat` in the folder.
+
+---
+
 ## Step 1. Start
 
 1. Double-click **`시작하기.bat`** in this folder.
@@ -64,7 +73,7 @@ It lets you use **Vercel** (which puts your website on the internet) through a
 
 Buttons to **open or copy the address** appear. That's your site!
 
-> 🔧 Domains, env vars, logs and rollback are on the **「관리」** (Manage) tab. Only deletions and overwrites ask once more.
+> 🔧 Domains, env vars, logs and rollback are on the **「관리」** (Manage) tab. Deletions, overwrites, and uploading secret files (`.env`, keys; found by name, up to 4 folders deep) ask once more.
 
 ---
 
@@ -81,7 +90,8 @@ Buttons to **open or copy the address** appear. That's your site!
 1. Double-click `UNINSTALL.bat` (or the **「제거」** tab).
 2. Press **「제거하기」** (Remove) once. (In the black-window menu: `Y`.)
 3. **Your code/files, Node.js and published sites are kept.**
-   Tick the box first if you also want the login/config folder deleted.
+   To also delete the sign-in and config folder, tick 「로그인 정보도 지우기」 first.
+   (In the black-window uninstall the config folders **are deleted unless you press `N` within 5 seconds.**)
 
 ---
 
@@ -129,4 +139,6 @@ Stuck? Read the **「지금 할 일」** box at the top.
 - This kit: **Apache-2.0** © 2026 SoDam AI Studio (commercial use allowed; keep `NOTICE` etc.).
 - Vercel CLI: Apache-2.0 © Vercel Inc. / Node.js: OpenJS Foundation trademark (MIT).
 - This kit is **NOT affiliated with or endorsed by Vercel**; using Vercel follows **Vercel's Terms & pricing**.
+- Vercel's **free Hobby plan is for personal, non-commercial use only**. A site that earns money needs a paid plan.
+- This is for reference only and no legal effect is guaranteed. For important decisions, consult a lawyer.
 - See the License section in **[README.en.md](README.en.md)** and **[LICENSE](LICENSE)·[NOTICE](NOTICE)**.

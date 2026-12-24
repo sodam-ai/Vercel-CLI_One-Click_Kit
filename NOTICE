@@ -24,7 +24,9 @@ Notes
 This kit is an independent helper. It is NOT affiliated with, endorsed by,
 or sponsored by Vercel, Inc. or the OpenJS Foundation.
 
-"Vercel" is a trademark of Vercel, Inc.
+Vercel, the Vercel design, Next.js and related marks, designs and logos are
+trademarks or registered trademarks of Vercel, Inc. or its affiliates in the
+US and other countries.
 
 This kit installs Vercel's "vercel" CLI from the public npm registry.
 Your use of Vercel is subject to Vercel's terms and pricing.
