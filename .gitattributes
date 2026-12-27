@@ -5,3 +5,9 @@
 *.ps1 -text
 # 문서 PDF = 바이너리.
 *.pdf binary
+
+# 시험·제작 도구와 git 설정은 저장소에만 두고, 내려받는 압축 파일에서는 뺍니다
+/tests export-ignore
+/tools export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
