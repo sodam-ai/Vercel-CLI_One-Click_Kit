@@ -134,11 +134,15 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
 function Get-IgnorePatterns([string]$folder) {
     $out = @()
     if (-not [IO.File]::Exists("$folder\.vercelignore")) { return $out }
-    try { $lines = [IO.File]::ReadAllLines("$folder\.vercelignore") } catch { return $out }
-    foreach ($line in $lines) {
-        $t = $line.Trim()
-        if (-not $t -or $t.StartsWith('#')) { continue }
-        if ($t.StartsWith('!')) { return @() }
+    # Vercel 과 똑같이 읽습니다: 바이트를 그대로 UTF-8 로(BOM 을 지워 주지 않음), 앞 공백은 규칙의 일부.
+    # 키트가 더 너그럽게 읽으면, 실제로는 올라가는 비밀 파일을 "빠진다"고 믿게 됩니다.
+    try { $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$folder\.vercelignore")) } catch { return $out }
+    foreach ($line in ($text -split '\r?\n')) {
+        $t = ($line -replace '^\./', '').TrimEnd()
+        if (-not $t -or $t -match '^#') { continue }
+        if ($t -match '^!') { return @() }
+        # '**' 를 두 번 이상(또는 '***') 쓴 규칙은 Vercel 과 똑같이 흉내 낼 수 없어, 안 빠진다고 봅니다.
+        if ($t -match '\*\*.*\*\*|\*\*\*') { continue }
         $tail = '(/|$)'
         if ($t.EndsWith('/')) { $tail = '/' }   # "이름/" 은 폴더만 뺍니다
         $t = $t.TrimEnd('/')

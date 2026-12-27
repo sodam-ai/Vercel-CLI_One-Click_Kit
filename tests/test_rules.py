@@ -107,7 +107,10 @@ def secrets(label, files, want):
     d = root / "sec" / uuid.uuid4().hex[:6]
     for name, text in files.items():
         (d / name).parent.mkdir(parents=True, exist_ok=True)
-        (d / name).write_text(text, encoding="utf-8")
+        if isinstance(text, bytes):
+            (d / name).write_bytes(text)
+        else:
+            (d / name).write_text(text, encoding="utf-8")
     script = f". '{WT / 'lib/folder_rules.ps1'}'; Write-Output ((@(Get-SecretFiles '{d}') | Sort-Object) -join '|')"
     got = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
                          capture_output=True, env=env, timeout=60).stdout.decode("cp949", "replace").strip()
@@ -127,6 +130,20 @@ secrets("wildcards in .vercelignore are understood", {".env": "x", ".env.product
 secrets("a folder listed in .vercelignore is skipped", {"private/.env": "x", ".vercelignore": "private/\n"}, [])
 secrets("a re-included file is still asked about", {".env": "x", ".vercelignore": ".env\n!.env\n"}, [".env"])
 secrets("a root-only rule does not hide a nested file", {".env": "x", "api/.env": "x", ".vercelignore": "/.env\n"}, ["api/.env"])
+
+# --- the ignore file must be read exactly as Vercel reads it (bytes as UTF-8, ignore 4.0.6 rules):
+#     if the kit reads it more kindly than Vercel does, a secret goes up without a warning
+ENV = {".env": "x"}
+BOM = b"\xef\xbb\xbf"
+secrets("a BOM hides the first rule from Vercel, so it is still asked about", {**ENV, ".vercelignore": BOM + b".env\r\n"}, [".env"])
+secrets("a BOM on a comment line leaves later rules working", {**ENV, ".vercelignore": BOM + b"# mine\r\n.env\r\n"}, [])
+secrets("a UTF-16 ignore file is not understood by Vercel", {**ENV, ".vercelignore": b"\xff\xfe" + ".env\r\n".encode("utf-16-le")}, [".env"])
+secrets("leading spaces are part of a rule for Vercel", {**ENV, ".vercelignore": "  .env\n"}, [".env"])
+secrets("trailing spaces are dropped by Vercel", {**ENV, ".vercelignore": ".env   \n"}, [])
+secrets("Vercel strips ./ at the start of a rule", {**ENV, ".vercelignore": "./.env\n"}, [])
+secrets("an indented # line is not a comment", {**ENV, ".vercelignore": "  # .env\n"}, [".env"])
+secrets("a doubled ** rule is not trusted to hide anything", {"a/b/key.pem": "x", ".vercelignore": "**/**/key.pem\n"}, ["a/b/key.pem"])
+secrets("a Korean folder rule written as UTF-8 works", {"\ube44\ubc00/key.pem": "x", ".vercelignore": "/\ube44\ubc00/key.pem\n"}, [])
 
 # --- never say "nothing found" about a folder that was not fully looked at
 def run_ps(body, use_env=env):
