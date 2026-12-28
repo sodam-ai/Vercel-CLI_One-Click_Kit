@@ -173,6 +173,22 @@ logs_calls = [c for c in seen if c["args"][:1] == ["logs"]]
 check("RUN.bat menu: View Logs runs in the chosen folder", len(logs_calls) == 1 and logs_calls[0]["args"][:3] == ["logs", "--deployment", "a.vercel.app"]
       and os.path.samefile(logs_calls[0]["cwd"], site), (rc, logs_calls, out[-600:]))
 
+# 4) a bat run without its lib folder (double-clicked inside the zip) says what to do
+for name in bats:
+    alone = root / ("alone " + name[:-4])
+    alone.mkdir()
+    shutil.copy(WT / name, alone / name)
+    for arg in ("", "--classic"):
+        r = subprocess.run(f'cmd /c ""{alone / name}" {arg}"', input=b"0\r\n\r\n\r\n", capture_output=True, env=env, timeout=90)
+        out = (r.stdout + r.stderr).decode("cp949", "replace")
+        check(f"{name} {arg} alone: asks to unzip first and stops", r.returncode != 0 and "압축" in out and "-File" not in out,
+              (r.returncode, out[-300:]))
+
+# 5) a window script that dies with a negative exit value still leads to the old menu
+(kit / "lib/open_dashboard.ps1").write_text("exit -196608\n", encoding="ascii")
+rc, out = run_bat("RUN.bat")
+check("negative exit value is not taken for success", rc == 0 and MARKS["RUN.bat"] in out, (rc, out[-300:]))
+
 calls = log.read_text(encoding="cp949", errors="replace") if log.exists() else ""
 check("no npm install/uninstall happened during these runs", "install" not in calls, calls)
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
