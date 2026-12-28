@@ -10,7 +10,7 @@ A Windows helper that lets you put your website on the internet (deploy it) and 
 
 *The folder name and version numbers on screen are examples. The screens are in Korean; this document shows each button as it appears, followed by its meaning.*
 
-> **What this document describes:** the code as of 2026-12-28. The latest published release is **v3.0.1**; what was fixed after it is listed separately as "Next version" in [section 20](#20-change-summary). Outside facts such as prices and terms were checked on official pages the same day and can change.
+> **What this document describes:** the code as of 2026-12-28. The latest published release is **v3.0.2**; what changed in each version is listed in [section 20](#20-change-summary). Outside facts such as prices and terms were checked on official pages the same day and can change.
 
 ---
 
@@ -155,7 +155,7 @@ The ZIP does not contain the developer folders `tests` and `tools`. That is expe
 
 > Double-clicking inside the ZIP **without extracting** does not work.
 >
-> **You can also use the Releases page:** download **Source code (zip)** from the [latest release](https://github.com/sodam-ai/Vercel-CLI_One-Click_Kit/releases/latest). The dashboard window in this document is included from `v3.0.0`. `v3.0.0` had a defect that could skip the secret file warning, so get **`v3.0.1` or newer**.
+> **You can also use the Releases page:** download **Source code (zip)** from the [latest release](https://github.com/sodam-ai/Vercel-CLI_One-Click_Kit/releases/latest). The dashboard window in this document is included from `v3.0.0`. Releases up to `v3.0.1` had defects that could skip the secret file warning, so get **`v3.0.2` or newer**.
 
 ### Way B. Git (for developers)
 
@@ -326,7 +326,7 @@ It searches by file **name**, so it cannot catch every secret. Passwords written
 1. Press **배포 목록** and address buttons appear under the result. Click one to fill the 「배포 주소」 (deployment address) box.
 2. Then press **상세 정보** (details) / **빌드 기록** (build log) / **실행 기록** (runtime log) / **다시 올리기** (redeploy) / **공개로 승격** (promote) / **이 버전으로 되돌리기** (roll back) / **삭제** (delete).
 3. The **runtime log** covers the last 30 minutes and works only when the chosen folder is **linked** to a Vercel project.
-4. Typing an address in the 「배포 주소」 (deployment address) box and pressing **삭제** (delete) removes **that one** deployment. If you type a **project name** instead of an address, **the project itself** is deleted: its deployments, domains, environment variables and settings are all gone and **this cannot be undone** ([Vercel documentation](https://vercel.com/docs/projects/managing-projects)). The confirmation box also says that the whole project will be deleted. In the **`v3.0.1` release**, however, it only says 「모든 배포가 지워져요」 (all deployments will be deleted), so take extra care with that version.
+4. Typing an address in the 「배포 주소」 (deployment address) box and pressing **삭제** (delete) removes **that one** deployment. If you type a **project name** instead of an address, **the project itself** is deleted: its deployments, domains, environment variables and settings are all gone and **this cannot be undone** ([Vercel documentation](https://vercel.com/docs/projects/managing-projects)). The confirmation box also says that the whole project will be deleted. In releases **up to `v3.0.1`**, however, it only says 「모든 배포가 지워져요」 (all deployments will be deleted), so take extra care with that version.
 5. Type an address such as `www.example.com` in the 「붙일 주소」 (address to attach) box and press **위 배포에 이 주소 붙이기** (attach this address to the deployment above).
 
 **Good:** "잘 됐어요" (done); for redeploy, "올리기가 끝났어요" (upload finished). **If not:** check that the 「배포 주소」 box matches an address from 「배포 목록」.
@@ -356,7 +356,7 @@ It searches by file **name**, so it cannot catch every secret. Passwords written
 
 > If you bought the domain elsewhere, you must change the **DNS settings at that company** as the English instructions shown on adding tell you. It can take a while to take effect.
 >
-> In the **`v3.0.1` release**, 「이 폴더 프로젝트에 추가」 only registers the domain on your account. With that version, connect it on vercel.com under project → **Settings → Domains**.
+> In releases **up to `v3.0.1`**, 「이 폴더 프로젝트에 추가」 only registers the domain on your account. With that version, connect it on vercel.com under project → **Settings → Domains**.
 
 ### 10-7. Project (the chosen folder)
 
@@ -753,7 +753,7 @@ Records such as the last folder live in `%LOCALAPPDATA%\Vercel-OneClick-Kit` and
 Based on the Git history and published releases. Click a title to open it.
 
 <details>
-<summary><b>Next version (not released yet): clearer notices and safety checks</b></summary>
+<summary><b>v3.0.2 — published 2026-12-28 (Korea time): safety checks and clearer notices (security)</b></summary>
 
 - Running a `bat` file without extracting the ZIP now shows "압축을 먼저 풀어 주세요" (extract first) instead of closing at once.
 - 「이 폴더 프로젝트에 추가」 (including adding a domain in the black-window menu) now attaches the domain **to the linked project**. Before, it was only registered on the account.
@@ -765,6 +765,7 @@ Based on the Git history and published releases. Click a title to open it.
 - Fixed: the kit could exit when the window was refreshed (F5) and the screen took long to come back.
 - Corrected wrong advice messages for team switching and domain actions.
 - Tightened input checks in the internal server (value type, request size limit).
+- **If you uploaded with `v3.0.1` or older while `.vercelignore` had a `!` line:** on vercel.com open the project → **Deployments** → the deployment → **Source** and check whether `.env.local` is there. If it is, delete that deployment (**… → Delete**) and **replace** the keys or passwords it held.
 
 </details>
 
