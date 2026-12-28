@@ -17,6 +17,7 @@ if(a[0]==='login'&&process.env.FAKE_LOGIN==='ok'){const d=path.join(process.env.
 if(a[0]==='login'){process.stderr.write('  Visit https://vercel.com/oauth/device?user_code=ABCD-EFGH\n');setTimeout(()=>{},60000);return}
 if(a[0]==='teams'){console.log('team-one  팀 하나');process.exit(0)}
 if(process.env.FAKE_FAIL==='1'){console.error('Error: boom');process.exit(1)}
+if(process.env.FAKE_SAY){console.error(process.env.FAKE_SAY);process.exit(1)}
 const opt=(n)=>{const i=a.indexOf(n);return i<0?'':a[i+1]};
 const linked=()=>fs.existsSync('.vercel/project.json');
 const write=(n)=>{fs.mkdirSync('.vercel',{recursive:true});fs.writeFileSync('.vercel/project.json',JSON.stringify({projectId:'prj_fake',projectName:n}))};
@@ -29,6 +30,7 @@ if(a[0]==='link'){
     write(n)
   } else write('demo')
 }
+if(a[0]==='deploy'&&process.env.FAKE_HANG){console.log('Building');setTimeout(()=>{},60000);return}
 if(a[0]==='deploy'){
   if(!linked()){ if(a.includes('--yes'))stop('TEST: unattended deploy of an unlinked folder'); write('demo') }
   console.log('https://demo-abc.vercel.app')
@@ -144,6 +146,17 @@ class Kit:
                 return j
             time.sleep(0.15)
         raise RuntimeError("job did not finish")
+
+    def opened_text(self):
+        """What the fake "open" wrote. PowerShell may still hold the file for a moment, so try again."""
+        end = time.time() + 10
+        while True:
+            try:
+                return self.opened.read_text(encoding="utf-8-sig")
+            except PermissionError:
+                if time.time() >= end:
+                    raise
+                time.sleep(0.1)
 
     def calls(self):
         if not self.log.exists():

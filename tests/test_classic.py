@@ -65,6 +65,7 @@ out, calls = run("alias", ["a.vercel.app", "www.ex.com"])
 check("classic alias runs after address and domain", [c["args"] for c in calls] == [["alias", "set", "a.vercel.app", "www.ex.com"]], (calls, out[-300:]))
 out, calls = run("domains-add", ["", "www.ex.com"])
 check("classic domain add runs after folder and domain", [c["args"] for c in calls] == [["domains", "add", "www.ex.com"]], (calls, out[-300:]))
+check("classic domain add in an unconnected folder says it only reaches the account", "계정에만" in out, out[-500:])
 
 (proj / ".env").write_text("KEY=1")
 out, calls = run("deploy-preview", [p, ""])
@@ -77,6 +78,8 @@ check("classic: after Y the upload runs", len(calls) == 1 and "--prod" in calls[
 (proj / ".vercel" / "project.json").write_text('{"projectId":"p","projectName":"n"}')
 out, calls = run("logs", [p, "a.vercel.app"])
 check("classic logs run in the connected folder", [c["args"] for c in calls] == [["logs", "--deployment", "a.vercel.app"]] and os.path.samefile(calls[0]["cwd"], p), (calls, out[-500:]))
+out, calls = run("domains-add", [p, "www.ex.com"])
+check("classic domain add names the folder's project", [c["args"] for c in calls] == [["domains", "add", "www.ex.com", "n"]] and "계정에만" not in out, (calls, out[-300:]))
 bare = root / "bare"
 bare.mkdir()
 (bare / "index.html").write_text("x")

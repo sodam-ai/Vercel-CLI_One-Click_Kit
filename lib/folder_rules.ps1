@@ -157,8 +157,21 @@ function Get-IgnorePatterns([string]$folder) {
     return $out
 }
 
-function Test-SecretName([string]$path, [string]$name) {
-    if ($name -match '^\.env(\..+)?\.(local|example|sample|template)$') { return $false }
+# Vercel 은 내 규칙을 자기 기본 제외 목록 '뒤에' 붙입니다. 그래서 '!'(다시 포함) 줄이 있으면
+# 원래 빠지던 .env.local 도 다시 올라갈 수 있습니다.
+function Test-IgnoreReinclude([string]$folder) {
+    foreach ($name in '.vercelignore', '.nowignore') {
+        $f = "$folder\$name"
+        if (-not [IO.File]::Exists($f)) { continue }
+        try { $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($f)) } catch { return $true }
+        if ($text -match '(^|\n)(\./)?!') { return $true }
+    }
+    return $false
+}
+
+function Test-SecretName([string]$path, [string]$name, [bool]$reincluded) {
+    if ($name -match '^\.env(\..+)?\.(example|sample|template)$') { return $false }
+    if (-not $reincluded -and $name -match '^\.env(\..+)?\.local$') { return $false }
     if ($name -match '^(\.env(\..+)?|\.envrc|.+\.(pem|key|pfx|p12)|id_(rsa|dsa|ecdsa|ed25519)|(credentials|secrets)\.json|.*service[-_]?account.*\.json|.*firebase-adminsdk.*\.json)$') { return $true }
     # .npmrc 는 로그인 열쇠가 적혀 있을 때만 비밀 파일입니다.
     if ($name -eq '.npmrc') {
@@ -178,18 +191,19 @@ function Get-SecretFiles([string]$folder) {
     try {
         $root = $folder.TrimEnd('\')
         $skip = @(Get-IgnorePatterns $root)
+        $reincluded = Test-IgnoreReinclude $root
         $queue = New-Object Collections.Queue
         $queue.Enqueue($root)
         $seen = 0
-        while ($queue.Count -and $found.Count -lt 5) {
+        while ($queue.Count -and $found.Count -lt 6) {
             if ($seen -ge $SecretScanLimit) { $partial = $true; break }
             $dir = [string]$queue.Dequeue()
             try {
                 foreach ($f in [IO.Directory]::EnumerateFiles($dir)) {
-                    if ($found.Count -ge 5) { break }
+                    if ($found.Count -ge 6) { break }
                     $seen++
                     if ($seen -gt $SecretScanLimit) { $partial = $true; break }
-                    if (-not (Test-SecretName $f ([IO.Path]::GetFileName($f)))) { continue }
+                    if (-not (Test-SecretName $f ([IO.Path]::GetFileName($f)) $reincluded)) { continue }
                     $rel = $f.Substring($root.Length + 1).Replace('\', '/')
                     if (-not @($skip | Where-Object { $rel -match $_ }).Count) { $found += $rel }
                 }
@@ -202,6 +216,8 @@ function Get-SecretFiles([string]$folder) {
             } catch { $partial = $true }
         }
     } catch { $partial = $true }
+    # 화면에는 5개까지만 적고, 더 있으면 '+' 로 알립니다 (말없이 빠지면 "그게 전부"로 읽힙니다)
+    if ($found.Count -gt 5) { $found = @($found[0..4]) + '+' }
     if ($partial) { $found += '*' }
     return $found
 }

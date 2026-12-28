@@ -113,6 +113,15 @@ function Invoke-Classic([string]$action) {
             $d = Read-Answer '  추가할 도메인 이름 (그냥 Enter=취소)'
             if ($d -notmatch '^([A-Za-z0-9-]+\.)+[A-Za-z][A-Za-z0-9-]+$') { Write-Host '  취소했습니다.' -ForegroundColor Gray; return }
             $vercelArgs = @('domains', 'add', $d)
+            # 프로젝트 이름을 함께 줘야 내 사이트에 연결됩니다. 이름이 없으면 계정에만 등록됩니다.
+            $project = ''
+            try {
+                $info = ConvertFrom-Json -InputObject ([IO.File]::ReadAllText("$folder\.vercel\project.json"))
+                $project = [string]$info.projectName
+                if (-not $project) { $project = [string]$info.projectId }
+            } catch {}
+            if ($project -match '^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$') { $vercelArgs += $project }
+            else { Write-Host '  [알림] 이 폴더는 연결된 프로젝트가 없어, 도메인이 계정에만 등록되고 사이트에는 붙지 않아요.' -ForegroundColor Yellow }
         }
         'logs' {
             # "vercel logs" 는 연결된 프로젝트 폴더에서만 됩니다.
@@ -131,8 +140,10 @@ function Invoke-Classic([string]$action) {
     if ($action -like 'deploy-*') {
         $secrets = @(Get-SecretFiles $folder)
         if ($secrets.Count) {
-            $named = @($secrets | Where-Object { $_ -ne '*' })
-            if ($named.Count) { Write-Host ('  [주의] 비밀 파일이 함께 올라갑니다: ' + ($named -join ', ')) -ForegroundColor Yellow }
+            $named = @($secrets | Where-Object { $_ -ne '*' -and $_ -ne '+' })
+            $rest = ''
+            if ($secrets -contains '+') { $rest = ' 외 더 있어요' }
+            if ($named.Count) { Write-Host ('  [주의] 비밀 파일이 함께 올라갑니다: ' + ($named -join ', ') + $rest) -ForegroundColor Yellow }
             if ($secrets -contains '*') { Write-Host '  [주의] 파일이 너무 많거나 읽을 수 없는 곳이 있어, 비밀 파일을 끝까지 확인하지 못했어요.' -ForegroundColor Yellow }
             if ((Read-Answer '  그래도 올릴까요? (y=올리기, 그냥 Enter=취소)') -ne 'y') { Write-Host '  취소했습니다.' -ForegroundColor Gray; return }
         }
