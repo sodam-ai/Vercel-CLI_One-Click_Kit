@@ -448,7 +448,8 @@ function Start-Action($body) {
       if ($target -notmatch $RxTarget) { return @{ err = 'target' } }
     }
     '^env-add\z' {
-      if (-not $value) { return @{ err = 'value' } }
+      # a number or a list would be saved as its printed form ("True", "a b")
+      if ($a.value -isnot [string] -or -not $value) { return @{ err = 'value' } }
       # Vercel reads one block of standard input; more than this would be cut off without a word
       if ([Text.Encoding]::UTF8.GetByteCount($value) -gt 65536) { return @{ err = 'value_long' } }
     }
@@ -469,7 +470,15 @@ function Start-Action($body) {
     }
   }
   if ($need -eq 'linked' -and -not $linked) { return @{ err = 'not_linked' } }
-  if ($action -eq 'domains-add' -and -not $project -and -not $linked) { return @{ err = 'not_linked' } }
+  # "domains add <name>" alone only registers it on the account; naming the project is what connects the site
+  if ($action -eq 'domains-add' -and -not $project) {
+    if ($linked) {
+      $info = Get-LinkInfo $folder
+      $project = [string]$info.projectName
+      if (-not $project) { $project = [string]$info.projectId }
+    }
+    if ($project -notmatch $RxName) { return @{ err = 'not_linked' } }
+  }
 
   # Only what cannot be undone asks, with one button: deletes, overwriting a secret, uploading secret files.
   $ask = ($action -match '^(remove|domains-rm|env-rm)\z') -or ($action -eq 'env-add' -and $a.overwrite)
@@ -531,7 +540,7 @@ function Start-Action($body) {
     'env-rm' { $vcArgs = @('env', 'rm', $name, '--environment', $target, '--confirm-name', $name) }
     'env-pull' { $vcArgs = @('env', 'pull', '--yes') }
     'domains-ls' { $vcArgs = @('domains', 'ls') }
-    'domains-add' { $vcArgs = @('domains', 'add', $domain); if ($project) { $vcArgs += $project } }
+    'domains-add' { $vcArgs = @('domains', 'add', $domain, $project) }
     'domains-rm' { $vcArgs = @('domains', 'rm', $domain, '--confirm-name', $domain) }
     'dns-ls' { $vcArgs = @('dns', 'ls', $domain) }
     'alias' { $vcArgs = @('alias', 'set', $url, $domain) }
@@ -675,9 +684,14 @@ function Send-Result($ctx, $o) {
 }
 
 function Read-Body($req) {
-  if ($req.ContentLength64 -gt 262144) { throw 'body-too-large' }
+  $max = 262144
+  if ($req.ContentLength64 -gt $max) { throw 'body-too-large' }
+  # a request sent in pieces has no length up front, so stop reading at the limit
   $sr = New-Object IO.StreamReader($req.InputStream, [Text.Encoding]::UTF8)
-  $t = $sr.ReadToEnd()
+  $buf = New-Object char[] ($max + 1)
+  $n = $sr.ReadBlock($buf, 0, $buf.Length)
+  if ($n -gt $max) { throw 'body-too-large' }
+  $t = New-Object string($buf, 0, $n)
   if ($t) { return (ConvertFrom-Json -InputObject $t) }
   return $null
 }
@@ -686,6 +700,8 @@ function Invoke-Api($ctx, [string]$path, $req) {
   if ($path -eq '/api/ping') { $script:lastPing = Get-Date; $script:byeAt = $null; Send-Json $ctx @{ ok = $true }; return }
   if ($path -eq '/api/bye') { $script:byeAt = Get-Date; Send-Json $ctx @{ ok = $true }; return }
   $script:lastPing = Get-Date
+  # F5 also says goodbye; a window that goes on asking is still open
+  $script:byeAt = $null
   if ($path -eq '/api/log') {
     $from = 0L
     [void][long]::TryParse([string]$req.QueryString['from'], [ref]$from)

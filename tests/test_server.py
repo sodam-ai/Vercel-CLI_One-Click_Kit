@@ -1,4 +1,4 @@
-import os, re, sys, time
+import http.client, os, re, subprocess, sys, time
 from harness import Kit
 
 PASS, FAIL = [], []
@@ -107,6 +107,27 @@ try:
     s, j = k.run("domains-add", {"domain": "www.ex.com"}, folder=p)
     k.wait()
     check("domain add runs without a confirmation", s == 200 and k.calls()[-1]["args"][:2] == ["domains", "add"], (s, j))
+
+    # "domains add <name>" alone only registers it on the account; naming the project is what connects the site
+    def linked_folder(label, body):
+        d = folder(label)
+        os.makedirs(os.path.join(d, ".vercel"))
+        with open(os.path.join(d, ".vercel", "project.json"), "w", encoding="utf-8") as f:
+            f.write(body)
+        return d
+
+    for label, body, want in (("name link", '{"projectId":"prj_abc","projectName":"my-shop"}', "my-shop"),
+                              ("id only link", '{"projectId":"prj_abc"}', "prj_abc")):
+        s, j = k.run("domains-add", {"domain": "ex.com"}, folder=linked_folder(label, body))
+        if s == 200:
+            k.wait()
+        got = k.calls()[-1]["args"][:4]
+        check(f"domain add names the folder's project ({label})", s == 200 and got == ["domains", "add", "ex.com", want], (s, j, got))
+    n = len(k.calls())
+    s, j = k.run("domains-add", {"domain": "ex.com"}, folder=linked_folder("broken link", "{}"))
+    if s == 200:
+        k.wait()
+    check("domain add without a readable project says it is not connected", s == 400 and j["err"] == "not_linked" and len(k.calls()) == n, (s, j))
     s, j = k.run("logs", {"url": "a.vercel.app"}, folder=p)
     r = k.wait()
     check("logs succeed from the linked folder", s == 200 and r["rc"] == 0 and os.path.samefile(k.calls()[-1]["cwd"], p), (s, j, r, k.calls()[-1]))
@@ -164,6 +185,25 @@ try:
         check(f"rejects bad input {act} {args}", s == 400, (s, j))
     check("bad input ran nothing", len(k.calls()) == before)
 
+    for odd in (123, True, ["a", "b"], {"k": "v"}):
+        s, j = k.run("env-add", {"name": "A", "target": "preview", "value": odd}, folder=p)
+        if s == 200:
+            k.wait()
+        check(f"a secret value that is not text is refused ({type(odd).__name__})", s == 400 and j["err"] == "value", (s, j))
+
+    # --- the size limit also holds when a request does not announce its length
+    conn = http.client.HTTPConnection("127.0.0.1", int(k.base.rsplit(":", 1)[1]), timeout=30)
+    try:
+        pieces = iter([b'{"action":"nothing","pad":"'] + [b"a" * 65536] * 8 + [b'"}'])
+        conn.request("POST", "/api/run", body=pieces, headers={"X-Kit-Token": k.token})
+        text = conn.getresponse().read().decode("utf-8")
+    except (OSError, http.client.HTTPException) as err:
+        text = "connection closed: " + type(err).__name__
+    finally:
+        conn.close()
+    check("512 KB sent without a length is refused as too large", "body-too-large" in text or text.startswith("connection closed"), text[:100])
+    check("the server still answers after it", k.req("/api/ping")[0] == 200)
+
     # --- secret goes through stdin only
     secret = "s3cr3t-&|<>\"%PATH% 한글"
     s, j = k.run("env-add", {"name": "API_KEY", "target": "production", "value": secret}, folder=p)
@@ -216,9 +256,9 @@ try:
     s, j = k.req("/api/open", {"kind": "url", "url": "file:///c:/windows"})
     check("open refuses non-https", s == 400, (s, j))
     s, j = k.req("/api/open", {"kind": "url", "url": "https://vercel.com/dashboard"})
-    check("open https", s == 200 and "https://vercel.com/dashboard" in k.opened.read_text(encoding="utf-8-sig"), (s, j))
+    check("open https", s == 200 and "https://vercel.com/dashboard" in k.opened_text(), (s, j))
     s, j = k.req("/api/open", {"kind": "terminal", "what": "dev", "folder": p})
-    check("dev opens a terminal", s == 200 and "vc.js" in k.opened.read_text(encoding="utf-8-sig"), (s, j))
+    check("dev opens a terminal", s == 200 and "vc.js" in k.opened_text(), (s, j))
 finally:
     k.close()
 check("server exits on quit", k.proc.poll() is not None)
@@ -386,6 +426,29 @@ try:
     check("state without node", not st["node"]["ok"] and not st["vercel"]["ok"], st)
     s, j = k.run("whoami")
     check("command refused without tools", s == 400 and j["err"] == "not_installed", (s, j))
+finally:
+    k.close()
+
+# --- F5 sends the same goodbye as closing the window; the new page's first ping is 5 seconds
+#     later, and reading the folder can take longer than that
+k = Kit()
+try:
+    k.req("/api/bye", {})
+    time.sleep(1)
+    k.req("/api/state", {"folder": ""})
+    time.sleep(7)
+    check("a window that reloads keeps the kit running", k.proc.poll() is None)
+finally:
+    k.close()
+
+k = Kit()
+try:
+    k.req("/api/bye", {})
+    try:
+        k.proc.wait(15)
+    except subprocess.TimeoutExpired:
+        pass
+    check("a window that closes still ends the kit", k.proc.poll() is not None)
 finally:
     k.close()
 

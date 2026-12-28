@@ -80,10 +80,22 @@ with sync_playwright() as pw:
         expect(page.locator("#jNote")).to_contain_text("잘 됐어요")
         page.click("#jClose")
 
+        n, seen = len(k.calls()), len(errors)
+        page.click("[data-run=link]")
+        expect(page.locator("#jNote")).to_contain_text("이미 연결된")
+        advice = page.inner_text("#jNote")
+        check("linked folder: the advice keeps the backups and changes the site name",
+              "env-backup" in advice and "사이트 이름" in advice and "새로고침" in advice and len(k.calls()) == n, advice)
+        # the refusal is a 400 on purpose; the browser logs it, so drop that one entry only
+        check("linked folder: nothing but the expected refusal is logged", all("status of 400" in e for e in errors[seen:]), errors[seen:])
+        del errors[seen:]
+        page.click("#jClose")
+
         n = len(k.calls())
         page.click("[data-run=remove]")
         expect(page.locator("#confirmOv")).to_be_visible()
         check("delete asks once, with no typing", page.locator("#confirmOv input").count() == 0 and "two-def.vercel.app" in page.inner_text("#cText"))
+        check("delete warns that a project name removes the whole project", "프로젝트 전체" in page.inner_text("#cText"), page.inner_text("#cText"))
         page.screenshot(path=str(SHOTS / "3-confirm.png"))
         page.keyboard.press("Enter")
         time.sleep(0.5)
@@ -214,7 +226,7 @@ with sync_playwright() as pw:
         page.click("[data-run=login]")
         expect(page.locator("#jLinks")).to_contain_text("로그인 페이지 열기", timeout=15000)
         time.sleep(0.5)
-        check("login page opened once in the real browser", k.opened.read_text(encoding="utf-8-sig").count("oauth/device") == 1)
+        check("login page opened once in the real browser", k.opened_text().count("oauth/device") == 1)
         page.click("#jClose")
         check("hidden job leaves a button to come back", page.is_visible("#pill"))
         page.click("#pill")
@@ -354,6 +366,76 @@ with sync_playwright() as pw:
         page.close()
     finally:
         k.close()
+    # stopping an upload cannot call it back from Vercel, so the screen must not sound as if it did
+    k = Kit(extra={"FAKE_HANG": "1"})
+    try:
+        d = k.root / "APPDATA" / "com.vercel.cli" / "Data"
+        d.mkdir(parents=True)
+        (d / "auth.json").write_text('{"token": "not-a-real-token"}')
+        six = k.root / "six secrets"
+        six.mkdir()
+        for nm in ("index.html", "a.pem", "b.pem", "c.pem", "d.pem", "e.pem", "f.pem"):
+            (six / nm).write_text("x")
+        page = browser.new_page()
+        page.goto(f"{k.base}/?k={k.token}")
+        page.fill("#folder", str(six))
+        page.press("#folder", "Enter")
+        expect(page.locator("#deployNote")).to_contain_text("비밀 파일")
+        note = page.inner_text("#deployNote")
+        check("more than five secret files are said on screen", "더 있어요" in note and "+," not in note, note)
+        page.click("#btnPreview")
+        expect(page.locator("#confirmOv")).to_be_visible(timeout=15000)
+        text = page.inner_text("#cText")
+        check("the upload question also says there are more", "더 있어요" in text, text)
+        page.click("#cYes")
+        expect(page.locator("#jLog")).to_contain_text("Building", timeout=15000)
+        page.click("#jStop")
+        expect(page.locator("#jStop")).to_be_hidden(timeout=15000)
+        stopped = page.inner_text("#jNote")
+        check("a stopped upload warns that Vercel may still publish it", "계속 만들어지고" in stopped and "배포 목록" in stopped, stopped)
+        page.click("#jClose")
+        page.click("[data-run=whoami]")
+        done(page, "내 계정 확인", "잘 됐어요")
+        page.close()
+    except AssertionError as exc:
+        check("a stopped upload warns that Vercel may still publish it", False, str(exc)[:300])
+    finally:
+        k.close()
+    # advice must fit the action: overwriting is only for secrets, and team names may have "-"
+    k = Kit(tab="manage", extra={"FAKE_SAY": "Error: That already exists"})
+    try:
+        (k.proj / ".vercel").mkdir()
+        (k.proj / ".vercel" / "project.json").write_text('{"projectId":"prj_fake","projectName":"demo"}')
+        page = browser.new_page()
+        page.goto(f"{k.base}/?k={k.token}")
+        page.click("[data-tab=home]")
+        page.fill("#folder", str(k.proj))
+        page.press("#folder", "Enter")
+        expect(page.locator("#folderNote")).to_contain_text("연결된", timeout=15000)
+        page.click("[data-tab=manage]")
+
+        def told(action, title):
+            page.click(f"[data-run={action}]")
+            expect(page.locator("#jTitle")).to_have_text(title, timeout=15000)
+            expect(page.locator("#jobOv")).to_be_visible()
+            expect(page.locator("#jStop")).to_be_hidden(timeout=15000)
+            text = page.inner_text("#jNote")
+            page.click("#jClose")
+            return text
+
+        page.fill("#team", "my team")
+        text = told("switch", "팀 바꾸기")
+        check("a wrong team name is explained with a name that works", "my-team" in text, text)
+        text = told("domains-ls", "도메인 목록")
+        check("a domain problem does not tell the user to overwrite a secret", "덮어쓰" not in text, text)
+        page.fill("#envName", "API_KEY")
+        page.fill("#envValue", "v")
+        text = told("env-add", "환경변수 추가")
+        check("an existing secret still points to the overwrite box", "덮어쓰기" in text, text)
+        page.close()
+    finally:
+        k.close()
+
     # a removal that could not sign out does not claim plain success
     k = Kit(tab="remove", fail=True, home=True)
     try:

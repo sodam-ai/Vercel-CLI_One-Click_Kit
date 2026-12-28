@@ -151,6 +151,16 @@ secrets("ordinary ** rules still work", {"a/b/key.pem": "x", "logs/x/.env": "x",
 secrets("a space after the slash makes Vercel apply the rule at the top only", {"x/keys/a.pem": "x", "keys/b.pem": "x", ".vercelignore": "keys/ \n"}, ["x/keys/a.pem"])
 secrets("a Korean folder rule written as UTF-8 works", {"\ube44\ubc00/key.pem": "x", ".vercelignore": "/\ube44\ubc00/key.pem\n"}, [])
 
+# --- Vercel puts the user's rules after its own list, so a '!' line can bring .env.local back
+LOCAL = {".env.local": "x", "sub/.env.production.local": "x"}
+secrets(".env.local stays left out when there is no ! line", {**LOCAL, ".vercelignore": "notes.txt\n"}, [])
+secrets("a ! line can bring .env.local back, so it is asked about", {**LOCAL, ".vercelignore": "!.env*\n"}, [".env.local", "sub/.env.production.local"])
+secrets("a ./! line counts too", {".env.local": "x", ".vercelignore": "./!.env.local\n"}, [".env.local"])
+secrets("a ! line in .nowignore counts too", {".env.local": "x", ".nowignore": "!*.local\n"}, [".env.local"])
+secrets("an indented ! is not a re-include for Vercel", {".env.local": "x", ".vercelignore": "  !.env.local\n"}, [])
+secrets("example env files stay quiet with a ! line", {".env.example": "A=", ".env.local.example": "A=", ".vercelignore": "!.env*\n"}, [])
+secrets("with any ! line the kit asks, even if Vercel would still leave it out", {".env.local": "x", "index.html": "x", ".vercelignore": "*\n!index.html\n"}, [".env.local"])
+
 # --- never say "nothing found" about a folder that was not fully looked at
 def run_ps(body, use_env=env):
     script = root / f"ps-{uuid.uuid4().hex[:6]}.ps1"
@@ -170,6 +180,9 @@ def check(label, good, detail=""):
 secrets("a secret many folders down is found", {"a/b/c/d/e/f/g/.env": "x"}, ["a/b/c/d/e/f/g/.env"])
 secrets("a folder-only ignore rule does not hide a file of that name", {".env": "x", ".vercelignore": ".env/\n"}, [".env"])
 secrets("a folder-only ignore rule still hides what is inside", {"keys/a.pem": "x", "x/keys/b.pem": "x", ".vercelignore": "keys/\n"}, [])
+FIVE = {"a.pem": "x", "b.pem": "x", "c.pem": "x", "d.pem": "x", "e.key": "x"}
+secrets("exactly five secret files are all named, nothing more", FIVE, list(FIVE))
+secrets("a sixth secret file is announced, not silently dropped", {**FIVE, "api/.env": "x"}, ["+", *FIVE])
 
 big = root / "big"
 big.mkdir()
