@@ -231,7 +231,7 @@ For those who prefer the old style, or if the dashboard does not open. Right-cli
 | Site name | A box shown only for the first upload | Already filled in. Lower-case letters, digits, `-` `.` `_`. Typing the name of a site you own **uploads into that site** |
 | Team | 「관리」 (manage) tab → accounts and teams | Only if you have several teams |
 | Environment variables | 「관리」 tab → environment variables | Values that must not be written in code, such as API keys. Only for a folder linked to a project |
-| Files not to upload | `.vercelignore` in your website folder | One file name per line |
+| Files not to upload | `.vercelignore` in your website folder | One file name per line, saved as **UTF-8** (Notepad's default) |
 
 **Adding an environment variable:** type the name (e.g. `API_KEY`) → choose the environment (production / preview / development) → type the value → **추가** (add). The value is not shown or logged. A **multi-line value** (such as a private key) cannot be entered here; add it on vercel.com under project → Settings → Environment Variables.
 
@@ -241,6 +241,8 @@ For those who prefer the old style, or if the dashboard does not open. Right-cli
 .env
 secret-notes.txt
 ```
+
+> **Still warned about a secret file you listed?** Vercel may read the file or the rule differently than you expect. Files made with PowerShell often get a BOM or UTF-16, and Vercel then does not understand the first line (or any line). Save it as **UTF-8** in Notepad and write one file name per line. The kit **warns** whenever it has not confirmed that Vercel reads a rule the same way.
 
 **Windows PATH** does not need to be set by hand. When the kit installs Node.js it registers it only in **your user PATH**.
 
@@ -636,6 +638,14 @@ Records such as the last folder live in `%LOCALAPPDATA%\Vercel-OneClick-Kit` and
 ## 20. Change summary
 
 Based on the Git history and published releases. Click a title to open it.
+
+<details>
+<summary><b>v3.0.1 — published 2026-12-28 (Korea time): reading of `.vercelignore` fixed (security)</b></summary>
+
+- `v3.0.0` wrongly treated files as excluded when `.vercelignore` was UTF-8 with BOM or UTF-16, or a rule had a leading space, a space after a slash, `**.pem`, brackets or `//`. Secret files could then be uploaded **without a warning**.
+- **If you used `.vercelignore` and uploaded with `v3.0.0`:** on vercel.com open the project → **Deployments** → the deployment → **Source** and check whether a secret file is there. If it is, delete that deployment (**… → Delete**) and **replace** the keys or passwords it held.
+
+</details>
 
 <details>
 <summary><b>v3.0.0 — published 2026-12-25 (Korea time): dashboard window and safety checks</b></summary>

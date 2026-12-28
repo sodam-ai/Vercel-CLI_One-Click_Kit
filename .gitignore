@@ -24,3 +24,9 @@ desktop.ini
 .env.*
 .vercel/
 **/auth.json
+
+# 시험·제작 도구가 만드는 임시 폴더
+tests/sandbox/
+tests/shots/
+tools/shots/
+__pycache__/

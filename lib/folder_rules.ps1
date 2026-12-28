@@ -134,15 +134,21 @@ function Resolve-Folder([string]$raw, [string]$kitRoot) {
 function Get-IgnorePatterns([string]$folder) {
     $out = @()
     if (-not [IO.File]::Exists("$folder\.vercelignore")) { return $out }
-    try { $lines = [IO.File]::ReadAllLines("$folder\.vercelignore") } catch { return $out }
-    foreach ($line in $lines) {
-        $t = $line.Trim()
-        if (-not $t -or $t.StartsWith('#')) { continue }
-        if ($t.StartsWith('!')) { return @() }
+    # Vercel 과 똑같이 읽습니다: 바이트를 그대로 UTF-8 로(BOM 을 지워 주지 않음), 앞 공백은 규칙의 일부.
+    # 키트가 더 너그럽게 읽으면, 실제로는 올라가는 비밀 파일을 "빠진다"고 믿게 됩니다.
+    try { $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes("$folder\.vercelignore")) } catch { return $out }
+    foreach ($line in ($text -split '\r?\n')) {
+        $raw = $line -replace '^\./', ''
+        $t = $raw.TrimEnd([char[]]@(' ', "`t"))
+        if (-not $t -or $t -match '^#') { continue }
+        if ($t -match '^!') { return @() }
+        # Vercel 과 똑같이 해석한다고 확인된 모양만 믿습니다. 대괄호, 역빗금, 겹친 빗금, 그리고
+        # 폴더 한 칸을 통째로 쓰지 않는 '**'(예: **.pem)나 두 번 쓰는 '**' 는 '안 빠진다'고 보고 경고합니다.
+        if ($t -match '[\[\]\\]|//|[^/]\*\*|\*\*[^/]|\*\*.*\*\*') { continue }
         $tail = '(/|$)'
         if ($t.EndsWith('/')) { $tail = '/' }   # "이름/" 은 폴더만 뺍니다
         $t = $t.TrimEnd('/')
-        $rooted = $t.Contains('/')
+        $rooted = $raw -match '/(?!\z)'   # Vercel 은 뒤 공백을 지우기 전 줄로 '맨 위 전용'을 정합니다
         $t = $t.TrimStart('/')
         if (-not $t) { continue }
         $rx = [Regex]::Escape($t).Replace('\*\*', '.*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
