@@ -143,6 +143,12 @@ secrets("trailing spaces are dropped by Vercel", {**ENV, ".vercelignore": ".env 
 secrets("Vercel strips ./ at the start of a rule", {**ENV, ".vercelignore": "./.env\n"}, [])
 secrets("an indented # line is not a comment", {**ENV, ".vercelignore": "  # .env\n"}, [".env"])
 secrets("a doubled ** rule is not trusted to hide anything", {"a/b/key.pem": "x", ".vercelignore": "**/**/key.pem\n"}, ["a/b/key.pem"])
+secrets("**.pem is only a plain * for Vercel in a sub folder", {"src/deep/key.pem": "x", ".vercelignore": "src/**.pem\n"}, ["src/deep/key.pem"])
+secrets("a rule starting with ** and no slash is not trusted", {"key.pem": "x", ".vercelignore": "**.pem\n"}, ["key.pem"])
+secrets("brackets mean a character set to Vercel, not a file name", {"app/[id]/key.pem": "x", ".vercelignore": "app/[id]/key.pem\n"}, ["app/[id]/key.pem"])
+secrets("a doubled slash rule is not trusted", {"key.pem": "x", ".vercelignore": "//key.pem\n"}, ["key.pem"])
+secrets("ordinary ** rules still work", {"a/b/key.pem": "x", "logs/x/.env": "x", ".vercelignore": "a/**/key.pem\nlogs/**\n"}, [])
+secrets("a space after the slash makes Vercel apply the rule at the top only", {"x/keys/a.pem": "x", "keys/b.pem": "x", ".vercelignore": "keys/ \n"}, ["x/keys/a.pem"])
 secrets("a Korean folder rule written as UTF-8 works", {"\ube44\ubc00/key.pem": "x", ".vercelignore": "/\ube44\ubc00/key.pem\n"}, [])
 
 # --- never say "nothing found" about a folder that was not fully looked at

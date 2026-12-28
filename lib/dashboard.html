@@ -424,7 +424,7 @@ footer{font-size:13px;color:var(--ink3);text-align:center}
     else if (f.ok) { note($('deployNote'), 'info', '「미리보기」는 임시 주소로만 올라가고, 「진짜 공개」는 누르는 즉시 방문자가 보는 사이트가 바뀝니다. (「관리」에서 되돌릴 수 있어요)'); }
     else { note($('deployNote'), '', ''); }
     if (f.ok && secretNames(f.secrets).length) {
-      $('deployNote').appendChild(el('div', 'note warn', '비밀 파일이 보여요: ' + secretNames(f.secrets).join(', ') + ' — 그대로 올리면 함께 올라가요. 빼려면 폴더의 .vercelignore 파일에 이름을 적어 주세요.'));
+      $('deployNote').appendChild(el('div', 'note warn', '비밀 파일이 보여요: ' + secretNames(f.secrets).join(', ') + ' — 그대로 올리면 함께 올라가요. 빼려면 폴더의 .vercelignore 파일에 파일 이름을 한 줄에 하나씩 적고 UTF-8로 저장해 주세요.'));
     }
     if (f.ok && f.secrets.indexOf('*') >= 0) { $('deployNote').appendChild(el('div', 'note warn', PARTIAL_SCAN)); }
 
