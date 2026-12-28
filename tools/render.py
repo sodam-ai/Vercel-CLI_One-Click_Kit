@@ -1,9 +1,11 @@
 """Rebuild the four PDF manuals: pandoc -> HTML -> Edge print, drawing mermaid blocks first."""
 import base64
+import hashlib
 import os
 import re
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -15,7 +17,17 @@ ROOT = Path(sys.argv[1])
 HERE = Path(__file__).parent
 SHOTS = HERE / "shots"
 SHOTS.mkdir(exist_ok=True)
-MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"
+# The one outside script this tool runs: an exact version, accepted only with this fingerprint.
+MERMAID = "https://cdn.jsdelivr.net/npm/mermaid@11.17.2/dist/mermaid.min.js"
+MERMAID_SHA256 = "581ed7d74bd9048d0e3a91363927d72ef22942d7722546b27f7cc29e35390eb8"
+
+
+def mermaid_source() -> str:
+    with urllib.request.urlopen(MERMAID, timeout=60) as res:
+        data = res.read()
+    if hashlib.sha256(data).hexdigest() != MERMAID_SHA256:
+        raise SystemExit("mermaid download does not match the recorded fingerprint; nothing was run")
+    return data.decode("utf-8")
 
 CSS = """body{font-family:'Segoe UI','Malgun Gothic',sans-serif;font-size:10.5pt;line-height:1.6;color:#1f2328;margin:0}
 h1{font-size:19pt;border-bottom:2px solid #d0d7de;padding-bottom:6px}
@@ -29,6 +41,8 @@ hr{border:0;border-top:1px solid #d8dee4;margin:16px 0}a{color:#0969da;text-deco
 
 EXTRA = "img{max-width:100%;height:auto;border:1px solid #d0d7de}.mermaid{break-inside:avoid;text-align:center}.mermaid svg{max-width:100%;max-height:235mm;height:auto}summary{font-weight:600}"
 failed = False
+
+script = mermaid_source()
 
 with sync_playwright() as p:
     browser = p.chromium.launch(channel="msedge")
@@ -50,9 +64,11 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={"width": 794, "height": 1100})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
+        # the page needs nothing from the internet; pictures are already inside it
+        page.route(re.compile(r"^(https?|wss?):"), lambda route: route.abort())
         page.goto(src.as_uri(), wait_until="load")
         if count:
-            page.add_script_tag(url=MERMAID)
+            page.add_script_tag(content=script)
             results = page.evaluate("""async () => {
                 mermaid.initialize({startOnLoad:false, theme:'default'});
                 const out = [];
